@@ -218,6 +218,17 @@ class DiddiRewardsClient:
             idempotency_key=idempotency_key,
         )
 
+    async def apply_promo_code(
+        self, *, consumer_id: UUID, code: str, idempotency_key: str, request_id: str
+    ) -> dict[str, Any]:
+        """A public promo code typed by the customer (NOEL2026). Always 200: accepted or refused (ticket 130)."""
+        return await self._post(
+            f"/internal/v1/rewards/integrations/diddigo/consumers/{consumer_id}/promo-code/apply",
+            {"code": code},
+            request_id=request_id,
+            idempotency_key=idempotency_key,
+        )
+
     async def report_fact(self, *, fact: dict[str, Any], request_id: str) -> dict[str, Any]:
         """Facts protocol v1 (Rewards contract 069): `Idempotency-Key` must equal `fact_id`."""
         return await self._post(

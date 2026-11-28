@@ -55,6 +55,26 @@ class RewardsOffersService:
             "duplicate": bool(answer.get("duplicate", False)),
         }
 
+    async def apply_promo_code(
+        self, user_id: UUID, *, code: str, idempotency_key: str, request_id: str
+    ) -> dict[str, Any]:
+        """A public promo code (ticket 130). Once accepted, it is a normal offer of the customer:
+        it shows in "my offers" and applies by itself at the next estimate."""
+        key = f"diddigo:user:{user_id}:promo-code:{idempotency_key}"[:180]
+        answer = await self._call(
+            "promo_code.apply",
+            user_id,
+            self._client().apply_promo_code(
+                consumer_id=user_id, code=code.strip(), idempotency_key=key, request_id=request_id
+            ),
+        )
+        return {
+            "status": answer.get("status"),
+            "reason": answer.get("reason"),
+            "offer_id": answer.get("offer_id"),
+            "duplicate": bool(answer.get("duplicate", False)),
+        }
+
     async def my_referral(self, user_id: UUID, *, request_id: str) -> dict[str, Any]:
         return await self._call(
             "referral.read", user_id, self._client().my_referral_code(consumer_id=user_id, request_id=request_id)
