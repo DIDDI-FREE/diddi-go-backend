@@ -14,6 +14,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from app_base.core.errors import ApiError
+from app_base.core.money import xof, xof_int
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.auth.domain.interfaces import UserRepository
@@ -195,7 +196,7 @@ class RideService:
                 rewards_quote = await self.diddirewards.quote(
                     consumer_id=passenger_user_id,
                     campaign_id=campaign_id,
-                    amount_initial_minor=int(quote.estimated_fare),
+                    amount_initial_minor=xof_int(quote.estimated_fare),
                     request_id=request_id or str(quote.id),
                     # Price shown = price paid while this quote is valid (decision 2026-11-25, point 1).
                     honour_until=iso_utc(quote.expires_at),
@@ -252,8 +253,8 @@ class RideService:
                 "campaign_version_id": str(quote.rewards_campaign_version_id)
                 if quote.rewards_campaign_version_id
                 else None,
-                "discount_amount_minor": int(quote.rewards_discount_amount or 0),
-                "final_amount_minor": int(quote.rewards_final_amount or quote.estimated_fare),
+                "discount_amount_minor": xof_int(quote.rewards_discount_amount or 0),
+                "final_amount_minor": xof_int(quote.rewards_final_amount or quote.estimated_fare),
                 "currency": "XOF",
                 "reason": quote.rewards_reason,
                 # Display data from Rewards, relayed untouched; null when no offer applies.
@@ -337,7 +338,7 @@ class RideService:
                     consumer_id=passenger_user_id,
                     entitlement_id=ride.rewards_entitlement_id,
                     ride_id=ride.id,
-                    requested_amount_minor=int(ride.rewards_discount_amount),
+                    requested_amount_minor=xof_int(ride.rewards_discount_amount),
                     idempotency_key=f"diddigo:ride:{ride.id}:rewards-reserve:v1",
                     request_id=str(ride.id),
                     # No expires_at: the quote expiry says nothing about when the ride is paid.
@@ -601,9 +602,7 @@ class RideService:
         if new_status is RideStatus.COMPLETED:
             ride.completion_reason = ride.completion_reason or "destination_reached"
             base_fare = ride.final_fare or ride.estimated_fare or Decimal("0")
-            ride.final_fare = base_fare + ride.pre_ride_wait_fee + ride.waiting_fee + ride.supplements_total
-            ride.platform_commission = (ride.final_fare * ride.commission_rate).quantize(Decimal("1"))
-            ride.driver_payout_estimate = ride.final_fare - ride.platform_commission
+            _settle_fare(ride, base_fare + ride.pre_ride_wait_fee + ride.waiting_fee + ride.supplements_total)
         await self.ride_repo.save(ride)
         for transition in ride.status_history:
             await self.ride_repo.record_status_transition(transition)
@@ -665,10 +664,11 @@ class RideService:
                 "EARLY_STOP_PRICING_UNAVAILABLE",
                 "La trace chauffeur ne permet pas encore de calculer le prix de l'arret anticipe.",
             )
-        ride.final_fare = max(ride.base_fare or _DEFAULT_BASE_FARE, ride.actual_pricing_fare)
-        ride.final_fare += ride.pre_ride_wait_fee + ride.waiting_fee + ride.supplements_total
-        ride.platform_commission = (ride.final_fare * ride.commission_rate).quantize(Decimal("1"))
-        ride.driver_payout_estimate = ride.final_fare - ride.platform_commission
+        _settle_fare(
+            ride,
+            max(ride.base_fare or _DEFAULT_BASE_FARE, ride.actual_pricing_fare)
+            + ride.pre_ride_wait_fee + ride.waiting_fee + ride.supplements_total,
+        )
         ride.completion_reason = "early_stop"
         ride.early_stop_confirmed_at = now
         ride.transition(RideStatus.COMPLETED, when=now, metadata={"completion_reason": "early_stop"})
@@ -783,9 +783,9 @@ class RideService:
         elapsed = max(0, int((now - (ride.pre_ride_wait_started_at or now)).total_seconds()))
         billable_seconds = max(0, elapsed - settings.pre_ride_wait_free_seconds)
         ride.pre_ride_wait_seconds = elapsed
-        ride.pre_ride_wait_fee = (
+        ride.pre_ride_wait_fee = xof(
             Decimal(settings.pre_ride_wait_price_per_minute_xof) * Decimal(billable_seconds) / Decimal(60)
-        ).quantize(Decimal("1"))
+        )
         ride.start_code_used_at = now
         ride.transition(RideStatus.IN_PROGRESS, when=now, metadata={"start_code_verified": True})
         await self._ensure_map_trace_started(ride)
@@ -892,7 +892,7 @@ class RideService:
         billed_minutes = max(1, math.ceil(elapsed / 60))
         rate = ride.waiting_rate_per_minute or Decimal(settings.waiting_price_per_minute_xof)
         ride.waiting_duration_seconds += elapsed
-        ride.waiting_fee += rate * billed_minutes
+        ride.waiting_fee = xof(ride.waiting_fee + rate * billed_minutes)
         ride.waiting_started_at = None
         ride.transition(
             RideStatus.IN_PROGRESS,
@@ -975,7 +975,7 @@ class RideService:
             action="ajouter un supplement",
         )
         supplement_type = supplement_type.strip().lower()
-        amount = _supplement_amount(supplement_type, amount)
+        amount = xof(_supplement_amount(supplement_type, amount))
         if supplement_type == "other":
             custom_label = (custom_label or "").strip()
             if not custom_label:
@@ -1019,7 +1019,7 @@ class RideService:
         items = await self.ride_repo.list_supplements(ride.id)
         return {
             "items": [_supplement_payload(s) for s in items],
-            "supplements_total": int(ride.supplements_total),
+            "supplements_total": xof_int(ride.supplements_total),
         }
 
     async def decide_supplement(
@@ -1052,7 +1052,7 @@ class RideService:
         supplement.decided_by_user_id = actor_user_id
         supplement.decided_at = datetime.now(UTC)
         await self.ride_repo.save_supplement(supplement)
-        ride.supplements_total = await self.ride_repo.accepted_supplements_total(ride.id)
+        ride.supplements_total = xof(await self.ride_repo.accepted_supplements_total(ride.id))
         await self.ride_repo.save(ride)
         log_event(
             "ride.supplement.decided",
@@ -1420,7 +1420,7 @@ class RideService:
         ride.trace_analysis_status = "applied"
         ride.trace_analysis_error_code = None
         if locked_fare is not None:
-            ride.final_fare = locked_fare
+            ride.final_fare = xof(locked_fare)
         logger.info(
             "ride_actual_pricing_applied ride_id=%s map_trace_id=%s actual_distance_km=%s "
             "actual_duration_seconds=%s final_fare=%s actual_pricing_fare=%s pricing_delta=%s",
@@ -1466,7 +1466,7 @@ def ride_creation_payload(ride: Ride) -> dict:
     return {
         "ride_id": str(ride.id),
         "status": ride.status.value,
-        "estimated_fare": int(ride.estimated_fare) if ride.estimated_fare is not None else None,
+        "estimated_fare": xof_int(ride.estimated_fare) if ride.estimated_fare is not None else None,
         "currency": ride.currency,
         "payment_method": ride.payment_method.value,
         "requested_at": iso_utc(ride.requested_at),
@@ -1478,7 +1478,7 @@ def _ride_summary_payload(ride: Ride) -> dict:
         "id": str(ride.id),
         "status": ride.status.value,
         "completion_reason": ride.completion_reason,
-        "final_fare": int(ride.final_fare) if ride.final_fare is not None else None,
+        "final_fare": xof_int(ride.final_fare) if ride.final_fare is not None else None,
         "completed_at": iso_utc(ride.completed_at),
         "pickup_address": _clean_address(ride.pickup_address),
         "dropoff_address": _clean_address(ride.dropoff_address),
@@ -1513,8 +1513,8 @@ def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -
     money_visible = _money_visible(ride, viewer_role)
     analytics_visible = viewer_role == "admin"
     gross_amount = ride.final_fare or ride.estimated_fare
-    discount_amount = int(ride.rewards_discount_amount or 0) if money_visible else 0
-    client_payable_amount = max(int(gross_amount or 0) - discount_amount, 0) if money_visible else None
+    discount_amount = xof_int(ride.rewards_discount_amount or 0) if money_visible else 0
+    client_payable_amount = max(xof_int(gross_amount or 0) - discount_amount, 0) if money_visible else None
     return {
         "id": str(ride.id),
         "status": ride.status.value,
@@ -1525,8 +1525,8 @@ def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -
         "dropoff": _point_payload(ride.dropoff_location, ride.dropoff_address),
         "vehicle_category": ride.vehicle_category.value,
         "comfort_level": ride.comfort_level.value,
-        "estimated_fare": int(ride.estimated_fare) if money_visible and ride.estimated_fare is not None else None,
-        "final_fare": int(ride.final_fare) if money_visible and ride.final_fare is not None else None,
+        "estimated_fare": xof_int(ride.estimated_fare) if money_visible and ride.estimated_fare is not None else None,
+        "final_fare": xof_int(ride.final_fare) if money_visible and ride.final_fare is not None else None,
         "rewards": {
             "campaign_id": ride.rewards_campaign_id,
             "discount_amount_minor": discount_amount,
@@ -1539,26 +1539,26 @@ def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -
         "distance_km": float(ride.distance_km) if ride.distance_km is not None else None,
         "duration_seconds": ride.duration_seconds,
         "pricing": {
-            "base_fare": int(ride.base_fare) if money_visible and ride.base_fare is not None else None,
-            "distance_fare": int(ride.distance_fare) if money_visible and ride.distance_fare is not None else None,
-            "duration_fare": int(ride.duration_fare) if money_visible and ride.duration_fare is not None else None,
+            "base_fare": xof_int(ride.base_fare) if money_visible and ride.base_fare is not None else None,
+            "distance_fare": xof_int(ride.distance_fare) if money_visible and ride.distance_fare is not None else None,
+            "duration_fare": xof_int(ride.duration_fare) if money_visible and ride.duration_fare is not None else None,
             "surge_multiplier": float(ride.surge_multiplier),
             "surge_cap": float(ride.surge_cap),
             "commission_rate": float(ride.commission_rate),
             "comfort_multiplier": float(_comfort_multiplier(ride.comfort_level)),
-            "platform_commission": int(ride.platform_commission)
+            "platform_commission": xof_int(ride.platform_commission)
             if money_visible and ride.platform_commission is not None
             else None,
-            "driver_payout_estimate": int(ride.driver_payout_estimate)
+            "driver_payout_estimate": xof_int(ride.driver_payout_estimate)
             if money_visible and ride.driver_payout_estimate is not None
             else None,
             "actual_distance_km": float(ride.actual_distance_km) if ride.actual_distance_km is not None else None,
             "actual_duration_seconds": ride.actual_duration_seconds,
-            "actual_pricing_fare": int(ride.actual_pricing_fare)
+            "actual_pricing_fare": xof_int(ride.actual_pricing_fare)
             if analytics_visible and ride.actual_pricing_fare is not None
             else None,
             "pricing_delta": int(ride.pricing_delta) if analytics_visible and ride.pricing_delta is not None else None,
-            "waiting_fee": int(ride.waiting_fee) if money_visible else None,
+            "waiting_fee": xof_int(ride.waiting_fee) if money_visible else None,
             "waiting_rate_per_minute": int(ride.waiting_rate_per_minute)
             if money_visible and ride.waiting_rate_per_minute is not None
             else None,
@@ -1577,7 +1577,7 @@ def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -
             "active": ride.status is RideStatus.WAITING,
             "started_at": iso_utc(ride.waiting_started_at),
             "duration_seconds": ride.waiting_duration_seconds,
-            "fee": int(ride.waiting_fee) if money_visible else None,
+            "fee": xof_int(ride.waiting_fee) if money_visible else None,
             "rate_per_minute": int(ride.waiting_rate_per_minute)
             if money_visible and ride.waiting_rate_per_minute is not None
             else None,
@@ -1597,7 +1597,7 @@ def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -
             "arrived_at": iso_utc(ride.arrived_at),
             "waiting_started_at": iso_utc(ride.pre_ride_wait_started_at),
             "waiting_seconds": ride.pre_ride_wait_seconds,
-            "waiting_fee": int(ride.pre_ride_wait_fee) if money_visible else None,
+            "waiting_fee": xof_int(ride.pre_ride_wait_fee) if money_visible else None,
             "free_seconds": settings.pre_ride_wait_free_seconds,
             "price_per_minute_xof": settings.pre_ride_wait_price_per_minute_xof,
             "no_show_after_seconds": settings.pre_ride_no_show_seconds,
@@ -1641,7 +1641,7 @@ def _supplement_payload(supplement: RideSupplement) -> dict:
     return {
         "id": str(supplement.id),
         "ride_id": str(supplement.ride_id),
-        "amount": int(supplement.amount),
+        "amount": xof_int(supplement.amount),
         "reason": supplement.reason,
         "type": supplement.reason,
         "custom_label": supplement.custom_label,
@@ -1663,7 +1663,7 @@ def _early_stop_payload(ride: Ride, *, amount: Decimal, provisional: bool) -> di
         "expires_at": iso_utc(ride.early_stop_expires_at),
         "confirmed_at": iso_utc(ride.early_stop_confirmed_at),
         "provisional": provisional,
-        "amount": int(amount),
+        "amount": xof_int(amount),
         "currency": ride.currency,
     }
 
@@ -1704,7 +1704,7 @@ def _waiting_payload(ride: Ride) -> dict:
             "active": ride.status is RideStatus.WAITING,
             "started_at": iso_utc(ride.waiting_started_at),
             "duration_seconds": ride.waiting_duration_seconds,
-            "fee": int(ride.waiting_fee),
+            "fee": xof_int(ride.waiting_fee),
             "rate_per_minute": int(ride.waiting_rate_per_minute) if ride.waiting_rate_per_minute is not None else None,
         },
     }
@@ -1763,7 +1763,7 @@ def _money_value(payload: dict, field: str) -> Decimal | None:
         raise ApiError(502, "REWARDS_INVALID_RESPONSE", f"DiddiRewards a fourni {field} invalide.") from exc
     if amount < 0:
         raise ApiError(502, "REWARDS_INVALID_RESPONSE", f"DiddiRewards a fourni {field} negatif.")
-    return amount
+    return xof(amount)
 
 
 def _point_payload(point: GeoPoint | None, address: str | None) -> dict:
@@ -1772,6 +1772,16 @@ def _point_payload(point: GeoPoint | None, address: str | None) -> dict:
         "lng": point.lng if point else None,
         "address": _clean_address(address),
     }
+
+
+def _settle_fare(ride: Ride, gross_fare: Decimal) -> None:
+    """Final fare, commission and driver share of a finished ride, in whole francs.
+
+    The driver share is the fare minus the commission, so the three always add up.
+    """
+    ride.final_fare = xof(gross_fare)
+    ride.platform_commission = xof(ride.final_fare * ride.commission_rate)
+    ride.driver_payout_estimate = ride.final_fare - ride.platform_commission
 
 
 def _pricing_breakdown(
@@ -1788,13 +1798,15 @@ def _pricing_breakdown(
     distance_fare = distance_km * price_per_km
     duration_fare = duration_minutes * price_per_min
     total_fare = (base_fare + distance_fare + duration_fare) * comfort_multiplier * surge_multiplier
-    rounded_total = Decimal(round(float(total_fare)))
+    # Whole francs, nearest, halves up (core/money.py). The driver share is the fare minus the
+    # commission, so the two always add up to the fare.
+    rounded_total = xof(total_fare)
     commission_rate = Decimal(str(settings.diddigo_commission_rate))
-    platform_commission = Decimal(round(float(rounded_total * commission_rate)))
+    platform_commission = xof(rounded_total * commission_rate)
     return {
-        "base_fare": base_fare,
-        "distance_fare": Decimal(round(float(distance_fare))),
-        "duration_fare": Decimal(round(float(duration_fare))),
+        "base_fare": xof(base_fare),
+        "distance_fare": xof(distance_fare),
+        "duration_fare": xof(duration_fare),
         "total_fare": rounded_total,
         "platform_commission": platform_commission,
         "driver_payout_estimate": rounded_total - platform_commission,
@@ -1809,19 +1821,19 @@ def _pricing_response(
     comfort: ComfortLevel,
 ) -> dict:
     return {
-        "estimated_fare": int(pricing["total_fare"]),
+        "estimated_fare": xof_int(pricing["total_fare"]),
         "currency": "XOF",
         "distance_km": float(distance_km),
         "duration_seconds": duration_seconds,
         "surge_multiplier": float(surge_multiplier),
         "surge_cap": float(_SURGE_CAP),
         "comfort_multiplier": float(_comfort_multiplier(comfort)),
-        "base_fare": int(pricing["base_fare"]),
-        "distance_fare": int(pricing["distance_fare"]),
-        "duration_fare": int(pricing["duration_fare"]),
+        "base_fare": xof_int(pricing["base_fare"]),
+        "distance_fare": xof_int(pricing["distance_fare"]),
+        "duration_fare": xof_int(pricing["duration_fare"]),
         "commission_rate": settings.diddigo_commission_rate,
-        "platform_commission": int(pricing["platform_commission"]),
-        "driver_payout_estimate": int(pricing["driver_payout_estimate"]),
+        "platform_commission": xof_int(pricing["platform_commission"]),
+        "driver_payout_estimate": xof_int(pricing["driver_payout_estimate"]),
     }
 
 

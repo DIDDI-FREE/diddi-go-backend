@@ -17,6 +17,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app_base.core.money import xof
 from app_base.modules.payment.domain.entities import (
     KEEP,
     PENDING_PAYMENT_STATUSES,
@@ -70,7 +71,7 @@ class SqlAlchemyPaymentRepository:
         row = orm.TransactionModel(
             id=transaction.id,
             ride_id=transaction.ride_id,
-            amount=transaction.amount,
+            amount=xof(transaction.amount),
             currency=transaction.currency,
             method=transaction.method.value,
             status=transaction.status.value,
@@ -117,7 +118,7 @@ class SqlAlchemyPaymentRepository:
         if row is None:
             raise LookupError(f"No transaction with id={transaction_id}")
         row.collected_by = collected_by
-        row.amount = amount
+        row.amount = xof(amount)
         row.collected_at = collected_at
         row.method = PaymentMethod.CASH.value
         row.status = PaymentStatus.COLLECTED.value
@@ -208,7 +209,7 @@ class SqlAlchemyPaymentRepository:
             id=debt.id,
             passenger_user_id=debt.passenger_user_id,
             ride_id=debt.ride_id,
-            amount=debt.amount,
+            amount=xof(debt.amount),
             currency=debt.currency,
             status=debt.status.value,
             reason=debt.reason,
@@ -581,7 +582,7 @@ class SqlAlchemyPaymentRepository:
             .values(
                 id=entry.id,
                 driver_id=entry.driver_id,
-                amount=entry.amount,
+                amount=xof(entry.amount),
                 currency=entry.currency,
                 direction=entry.direction.value,
                 entry_type=entry.entry_type.value,
@@ -609,7 +610,7 @@ class SqlAlchemyPaymentRepository:
         )
         wallet = wallet_result.scalar_one()
         if entry.status is WalletEntryStatus.CONFIRMED:
-            delta = entry.amount if entry.direction is WalletEntryDirection.CREDIT else -entry.amount
+            delta = xof(entry.amount) if entry.direction is WalletEntryDirection.CREDIT else -xof(entry.amount)
             wallet.balance = Decimal(str(wallet.balance)) + Decimal(str(delta))
             wallet.updated_at = datetime.utcnow()
         await self._session.flush()
@@ -619,7 +620,7 @@ class SqlAlchemyPaymentRepository:
         row = orm.DriverTopupModel(
             id=topup.id,
             driver_id=topup.driver_id,
-            amount=topup.amount,
+            amount=xof(topup.amount),
             currency=topup.currency,
             method=topup.method.value,
             status=topup.status.value,
@@ -691,9 +692,9 @@ class SqlAlchemyPaymentRepository:
             orm.DriverWithdrawalQuoteModel(
                 id=quote.id,
                 driver_id=quote.driver_id,
-                amount=quote.amount,
-                fees=quote.fees,
-                net_amount=quote.net_amount,
+                amount=xof(quote.amount),
+                fees=xof(quote.fees),
+                net_amount=xof(quote.net_amount),
                 currency=quote.currency,
                 expires_at=quote.expires_at,
                 created_at=quote.created_at or datetime.now(UTC),
@@ -819,9 +820,9 @@ class SqlAlchemyPaymentRepository:
             id=withdrawal.id,
             driver_id=withdrawal.driver_id,
             quote_id=withdrawal.quote_id,
-            amount=withdrawal.amount,
-            fees=withdrawal.fees,
-            net_amount=withdrawal.net_amount,
+            amount=xof(withdrawal.amount),
+            fees=xof(withdrawal.fees),
+            net_amount=xof(withdrawal.net_amount),
             currency=withdrawal.currency,
             beneficiary_reference=withdrawal.beneficiary_reference,
             beneficiary_destination=withdrawal.beneficiary_destination,
@@ -840,7 +841,7 @@ class SqlAlchemyPaymentRepository:
             orm.DriverLedgerEntryModel(
                 id=DriverLedgerEntry.new_id(),
                 driver_id=withdrawal.driver_id,
-                amount=withdrawal.amount,
+                amount=xof(withdrawal.amount),
                 currency=withdrawal.currency,
                 direction=WalletEntryDirection.DEBIT.value,
                 entry_type=WalletEntryType.WITHDRAWAL_RESERVED.value,
@@ -973,7 +974,7 @@ class SqlAlchemyPaymentRepository:
             .values(
                 id=DriverLedgerEntry.new_id(),
                 driver_id=row.driver_id,
-                amount=row.amount,
+                amount=xof(row.amount),
                 currency=row.currency,
                 direction=direction.value,
                 entry_type=entry_type.value,

@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app_base.core.error_codes import ErrorCode
 from app_base.core.errors import ApiError
 from app_base.core.metrics import increment
+from app_base.core.money import xof
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.ride.domain.breakdown import (
@@ -183,7 +184,7 @@ class RideBreakdownService:
     @staticmethod
     def _response(day, selected_day, dimension, metric, result) -> dict:
         is_count = metric is not BreakdownMetric.COMPLETED_FARE_TOTAL_XOF
-        value = (lambda amount: int(amount)) if is_count else (lambda amount: amount)
+        value = (lambda amount: int(amount)) if is_count else (lambda amount: xof(amount))  # whole francs
         return {
             "contract_version": "pilotage.breakdown.v1",
             "module": "diddigo",

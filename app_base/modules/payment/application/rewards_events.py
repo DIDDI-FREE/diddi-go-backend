@@ -15,11 +15,12 @@ import asyncio
 import logging
 import time
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import InvalidOperation
 from uuid import UUID
 
 from app_base.core.database import async_session_factory
 from app_base.core.errors import ApiError
+from app_base.core.money import xof
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.core.telemetry import worker_iteration
@@ -150,7 +151,7 @@ async def do_action(diddirewards: DiddiRewardsClient, action: dict) -> str:
 async def _credit_professional(action_id: UUID, action: dict) -> tuple[str | None, str | None]:
     """Write the bonus line once. Returns (wallet entry id, None) or (None, failure reason)."""
     try:
-        amount = Decimal(str(action.get("amount_minor")))
+        amount = xof(action.get("amount_minor"))
         professional_id = UUID(str(action.get("professional_id")))
     except (InvalidOperation, ValueError):
         return None, "invalid_action"

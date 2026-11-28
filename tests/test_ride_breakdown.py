@@ -83,15 +83,16 @@ async def test_payment_method_completed_contract_and_unknown_key() -> None:
 
 
 @pytest.mark.asyncio
-async def test_xof_breakdown_preserves_decimal_precision() -> None:
+async def test_xof_breakdown_is_in_whole_francs() -> None:
+    """Human's rule 2026-11-28: every amount in whole francs, nearest, halves up."""
     repository = FakeRepository([BreakdownItem("wave", Decimal("120.50"))])
     result = await RideBreakdownService(repository, FakeCache()).breakdown(
         recent_day(), "payment_method", "completed_fare_total_xof"
     )
 
     assert result["unit"] == "XOF"
-    assert result["total"] == Decimal("120.50")
-    assert result["items"][0]["value"] == Decimal("120.50")
+    assert result["total"] == Decimal("121")
+    assert result["items"][0]["value"] == Decimal("121")
 
 
 @pytest.mark.asyncio
