@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app_base.core.errors import ApiError
+from app_base.core.money import xof
 from app_base.modules.ride.domain.entities import (
     ComfortLevel,
     DriverProfile,
@@ -356,7 +357,7 @@ class SqlAlchemyRideRepository:
         row = orm.RideSupplementModel(
             id=supplement.id,
             ride_id=supplement.ride_id,
-            amount=supplement.amount,
+            amount=xof(supplement.amount),
             reason=supplement.reason,
             custom_label=supplement.custom_label,
             source=supplement.source,
@@ -663,31 +664,31 @@ class SqlAlchemyRideRepository:
         row.early_stop_expires_at = ride.early_stop_expires_at
         row.early_stop_requested_by_user_id = ride.early_stop_requested_by_user_id
         row.early_stop_confirmed_at = ride.early_stop_confirmed_at
-        row.estimated_fare = ride.estimated_fare
-        row.final_fare = ride.final_fare
+        row.estimated_fare = xof(ride.estimated_fare)
+        row.final_fare = xof(ride.final_fare)
         row.waiting_started_at = ride.waiting_started_at
         row.waiting_duration_seconds = ride.waiting_duration_seconds
-        row.waiting_fee = ride.waiting_fee
-        row.supplements_total = ride.supplements_total
+        row.waiting_fee = xof(ride.waiting_fee)
+        row.supplements_total = xof(ride.supplements_total)
         row.waiting_rate_per_minute = ride.waiting_rate_per_minute
         row.pre_ride_wait_started_at = ride.pre_ride_wait_started_at
         row.pre_ride_wait_seconds = ride.pre_ride_wait_seconds
-        row.pre_ride_wait_fee = ride.pre_ride_wait_fee
+        row.pre_ride_wait_fee = xof(ride.pre_ride_wait_fee)
         row.currency = ride.currency
         row.distance_km = ride.distance_km
         row.duration_seconds = ride.duration_seconds
-        row.base_fare = ride.base_fare
-        row.distance_fare = ride.distance_fare
-        row.duration_fare = ride.duration_fare
+        row.base_fare = xof(ride.base_fare)
+        row.distance_fare = xof(ride.distance_fare)
+        row.duration_fare = xof(ride.duration_fare)
         row.surge_multiplier = ride.surge_multiplier
         row.surge_cap = ride.surge_cap
         row.commission_rate = ride.commission_rate
-        row.driver_payout_estimate = ride.driver_payout_estimate
-        row.platform_commission = ride.platform_commission
+        row.driver_payout_estimate = xof(ride.driver_payout_estimate)
+        row.platform_commission = xof(ride.platform_commission)
         row.actual_distance_km = ride.actual_distance_km
         row.actual_duration_seconds = ride.actual_duration_seconds
-        row.actual_pricing_fare = ride.actual_pricing_fare
-        row.pricing_delta = ride.pricing_delta
+        row.actual_pricing_fare = xof(ride.actual_pricing_fare)
+        row.pricing_delta = xof(ride.pricing_delta)
         row.map_trace_id = ride.map_trace_id
         row.trace_analysis_status = ride.trace_analysis_status
         row.trace_analysis_error_code = ride.trace_analysis_error_code
@@ -701,7 +702,7 @@ class SqlAlchemyRideRepository:
         row.rewards_campaign_id = ride.rewards_campaign_id
         row.rewards_entitlement_id = ride.rewards_entitlement_id
         row.rewards_campaign_version_id = ride.rewards_campaign_version_id
-        row.rewards_discount_amount = ride.rewards_discount_amount
+        row.rewards_discount_amount = xof(ride.rewards_discount_amount)
         row.rewards_reservation_id = ride.rewards_reservation_id
         row.rewards_consumption_id = ride.rewards_consumption_id
         row.rewards_status = ride.rewards_status
@@ -827,17 +828,17 @@ class SqlAlchemyRideQuoteRepository:
             dropoff_address=quote.dropoff_address,
             vehicle_category=quote.vehicle_category.value,
             comfort_level=quote.comfort_level.value,
-            estimated_fare=quote.estimated_fare,
+            estimated_fare=xof(quote.estimated_fare),
             distance_km=quote.distance_km,
             duration_seconds=quote.duration_seconds,
-            base_fare=quote.base_fare,
-            distance_fare=quote.distance_fare,
-            duration_fare=quote.duration_fare,
+            base_fare=xof(quote.base_fare),
+            distance_fare=xof(quote.distance_fare),
+            duration_fare=xof(quote.duration_fare),
             surge_multiplier=quote.surge_multiplier,
             surge_cap=quote.surge_cap,
             commission_rate=quote.commission_rate,
-            platform_commission=quote.platform_commission,
-            driver_payout_estimate=quote.driver_payout_estimate,
+            platform_commission=xof(quote.platform_commission),
+            driver_payout_estimate=xof(quote.driver_payout_estimate),
             tariff_version=quote.tariff_version,
             expires_at=quote.expires_at,
             consumed_at=quote.consumed_at,
@@ -845,8 +846,8 @@ class SqlAlchemyRideQuoteRepository:
             rewards_campaign_id=quote.rewards_campaign_id,
             rewards_entitlement_id=quote.rewards_entitlement_id,
             rewards_campaign_version_id=quote.rewards_campaign_version_id,
-            rewards_discount_amount=quote.rewards_discount_amount,
-            rewards_final_amount=quote.rewards_final_amount,
+            rewards_discount_amount=xof(quote.rewards_discount_amount),
+            rewards_final_amount=xof(quote.rewards_final_amount),
             rewards_reason=quote.rewards_reason,
             rewards_quote_id=quote.rewards_quote_id,
             rewards_offer=quote.rewards_offer,

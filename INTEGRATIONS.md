@@ -37,6 +37,8 @@ Consumers were checked by reading sibling folders under `D:\DIDDI-DEV` (read-onl
 | `GET /internal/v1/scores/users/{id}`, `/rides/{id}` (contract `diddi.score.v1`) | S2S, subject `service:diddifreepro`, scope `diddigo:scores:read` | DiddiFree Pro — not verified (no repo found) | `app_base/modules/ride/presentation/score_contract_router.py` |
 | `GET /internal/v1/ride-summary`, `/internal/pilotage/{daily-summary,finance-summary,breakdown,health-summary}` (contract `pilotage.v1`) | S2S, subject `service:pilotage`, scope `diddigo:ride-summary:read` (legacy `ride-summary:read` accepted) | DiddiRadar — not verified (repo not cloned) | `app_base/modules/ride/presentation/summary_router.py` |
 
+Every amount DiddiGo exposes or sends (API answers, payment intents, facts, Pilotage) is a whole number of francs, rounded to the nearest franc, halves up (2026-11-28). Before, answers truncated (`int()`) and some calculations sent halves to the even number. The Pilotage breakdown `completed_fare_total_xof` loses its decimals (it was `120.50`, now `121`).
+
 Contract source of truth: `docs/api/openapi.yaml` (HTTP) and `docs/api/asyncapi.yaml` (WebSocket), generated from code by `tools/generate_api_contract.py`. Human-readable: `docs/api/API_CONTRACT.md`, `docs/realtime/WEBSOCKET_CONTRACT.md`, `docs/api/error-catalog.md`. Error body shape comes from `ApiError` in `app_base/core/errors.py`.
 
 ### Events published

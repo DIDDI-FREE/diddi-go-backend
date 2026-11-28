@@ -12,11 +12,12 @@ import json
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from uuid import UUID
 
 from app_base.core.error_codes import ErrorCode
 from app_base.core.errors import ApiError
+from app_base.core.money import xof, xof_int
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore
@@ -94,8 +95,8 @@ def _fallback_customer_email(phone: str | None) -> str:
 
 
 def _client_payable_amount(ride) -> Decimal:
-    gross = ride.final_fare or ride.estimated_fare or Decimal("0")
-    discount = ride.rewards_discount_amount or Decimal("0")
+    gross = xof(ride.final_fare or ride.estimated_fare or Decimal("0"))
+    discount = xof(ride.rewards_discount_amount or Decimal("0"))
     return max(Decimal("0"), gross - discount)
 
 
@@ -131,7 +132,7 @@ def _passenger_debt_payload(debt: PassengerDebt | None) -> dict:
     return {
         "id": str(debt.id),
         "ride_id": str(debt.ride_id),
-        "amount": int(debt.amount),
+        "amount": xof_int(debt.amount),
         "currency": debt.currency,
         "status": debt.status.value,
         "reason": debt.reason,
@@ -258,6 +259,7 @@ class PaymentService:
             raise ApiError(404, ErrorCode.RIDE_NOT_FOUND, "Aucune course trouvee avec cet identifiant.")
         if ride.status != RideStatus.COMPLETED:
             raise ApiError(409, ErrorCode.RIDE_NOT_COMPLETED, "Impossible de confirmer un paiement avant la fin.")
+        amount_collected = xof(amount_collected)  # whole francs, nearest, halves up
 
         expected = _client_payable_amount(ride)
         if expected is not None:
@@ -300,7 +302,7 @@ class PaymentService:
         return {
             "ride_id": str(payment.ride_id),
             "status": payment.status.value,
-            "amount": int(payment.amount),
+            "amount": xof_int(payment.amount),
             "currency": payment.currency,
             "collected_at": _iso(payment.collected_at),
         }
@@ -318,7 +320,7 @@ class PaymentService:
             "ride_id": str(payment.ride_id),
             "status": payment.status.value,
             "method": payment.method.value,
-            "amount": int(payment.amount),
+            "amount": xof_int(payment.amount),
             "currency": payment.currency,
         }
         if payment.payment_intent_id:
@@ -504,7 +506,7 @@ class PaymentService:
         paid_at = datetime.now(UTC) if status is PaymentStatus.SUCCEEDED else None
         payment = await self.payment_repo.find_by_payment_intent_id(intent_id)
         if payment is not None:
-            if int(data.get("amount") or -1) != int(payment.amount) or data.get("currency") != payment.currency:
+            if xof_int(data.get("amount") or -1) != xof_int(payment.amount) or data.get("currency") != payment.currency:
                 raise ApiError(409, ErrorCode.PAYMENT_OPERATION_CONFLICT, "Montant ou devise DiddiPay incoherent.")
             if data.get("business_reference") != payment.business_reference:
                 raise ApiError(409, ErrorCode.PAYMENT_OPERATION_CONFLICT, "Reference metier DiddiPay incoherente.")
@@ -527,7 +529,7 @@ class PaymentService:
         topup = await self.payment_repo.find_topup_by_payment_intent_id(intent_id)
         if topup is None:
             raise ApiError(404, ErrorCode.PAYMENT_INTENT_NOT_FOUND, "Paiement DiddiGo introuvable.")
-        if int(data.get("amount") or -1) != int(topup.amount) or data.get("currency") != topup.currency:
+        if xof_int(data.get("amount") or -1) != xof_int(topup.amount) or data.get("currency") != topup.currency:
             raise ApiError(409, ErrorCode.PAYMENT_OPERATION_CONFLICT, "Montant ou devise DiddiPay incoherent.")
         if data.get("business_reference") != topup.business_reference:
             raise ApiError(409, ErrorCode.PAYMENT_OPERATION_CONFLICT, "Reference metier DiddiPay incoherente.")
@@ -607,9 +609,7 @@ class PaymentService:
         paid = Decimal(str(payment.amount))
         if paid <= 0 or refunded <= 0:
             return None
-        share = (Decimal(str(ride.driver_payout_estimate)) * min(refunded, paid) / paid).quantize(
-            Decimal("1"), rounding=ROUND_HALF_UP
-        )
+        share = xof(Decimal(str(ride.driver_payout_estimate)) * min(refunded, paid) / paid)
         if share <= 0:
             return None
         entry = await self.payment_repo.record_ledger_entry_once(
@@ -709,9 +709,9 @@ class PaymentService:
         if self.diddirewards is not None and ride.rewards_consumption_id is not None:
             result = await self.diddirewards.reconciliation(
                 consumption_id=ride.rewards_consumption_id,
-                confirmed_discount_minor=int(ride.rewards_discount_amount or 0),
+                confirmed_discount_minor=xof_int(ride.rewards_discount_amount or 0),
                 external_reference=str(ride.id),
-                details={"payment_status": payment.status.value, "payment_amount": int(payment.amount)},
+                details={"payment_status": payment.status.value, "payment_amount": xof_int(payment.amount)},
                 idempotency_key=f"diddigo:ride:{ride.id}:rewards-reconciliation:v1",
                 request_id=str(ride.id),
             )
@@ -744,7 +744,7 @@ class PaymentService:
             report.missing += 1
             return
         if (
-            int(payout.get("amount") or -1) != int(withdrawal.net_amount)
+            int(payout.get("amount") or -1) != xof_int(withdrawal.net_amount)
             or payout.get("currency") != withdrawal.currency
             or payout.get("business_reference") != withdrawal.business_reference
         ):
@@ -796,7 +796,7 @@ class PaymentService:
                 reference,
                 mismatch,
                 payment.payment_intent_id,
-                int(payment.amount),
+                xof_int(payment.amount),
                 payment.currency,
                 intent.get("amount"),
                 intent.get("currency"),
@@ -853,7 +853,7 @@ class PaymentService:
                 reference,
                 mismatch,
                 topup.payment_intent_id,
-                int(topup.amount),
+                xof_int(topup.amount),
                 topup.currency,
                 intent.get("amount"),
                 intent.get("currency"),
@@ -969,10 +969,10 @@ class PaymentService:
             result = await self.diddirewards.confirm(
                 reservation_id=ride.rewards_reservation_id,
                 ride_id=ride.id,
-                applied_discount_minor=int(ride.rewards_discount_amount),
-                client_paid_minor=int(payment.amount),
-                driver_payout_minor=int(ride.driver_payout_estimate or 0),
-                diddi_contribution_minor=int(ride.rewards_discount_amount),
+                applied_discount_minor=xof_int(ride.rewards_discount_amount),
+                client_paid_minor=xof_int(payment.amount),
+                driver_payout_minor=xof_int(ride.driver_payout_estimate or 0),
+                diddi_contribution_minor=xof_int(ride.rewards_discount_amount),
                 payment_reference=str(payment.payment_intent_id or payment.business_reference or payment.id),
                 idempotency_key=f"diddigo:ride:{ride.id}:rewards-confirm:v1",
                 request_id=str(ride.id),
@@ -987,7 +987,7 @@ class PaymentService:
                     level="error",
                     ride_id=ride.id,
                     status_code=exc.status_code,
-                    discount=int(ride.rewards_discount_amount),
+                    discount=xof_int(ride.rewards_discount_amount),
                 )
                 await release_reservation(self.diddirewards, self.ride_repo, ride, reason=CONFIRMATION_REFUSED)
                 return
@@ -1012,7 +1012,7 @@ class PaymentService:
         try:
             result = await self.diddirewards.correct(
                 consumption_id=ride.rewards_consumption_id,
-                amount_minor=int(ride.rewards_discount_amount or 0),
+                amount_minor=xof_int(ride.rewards_discount_amount or 0),
                 reason=payment.status.value,
                 payment_reference=str(payment.payment_intent_id or payment.business_reference or payment.id),
                 idempotency_key=f"diddigo:ride:{ride.id}:rewards-correct:v1",
@@ -1056,9 +1056,9 @@ class PaymentService:
         try:
             await reconciliation(
                 consumption_id=ride.rewards_consumption_id,
-                confirmed_discount_minor=int(ride.rewards_discount_amount or 0),
+                confirmed_discount_minor=xof_int(ride.rewards_discount_amount or 0),
                 external_reference=str(ride.id),
-                details={"payment_status": payment.status.value, "payment_amount": int(payment.amount)},
+                details={"payment_status": payment.status.value, "payment_amount": xof_int(payment.amount)},
                 idempotency_key=f"diddigo:ride:{ride.id}:rewards-reconciliation:v1",
                 request_id=str(ride.id),
             )
@@ -1101,8 +1101,8 @@ class PaymentService:
                 "type": "order.paid",
                 "occurred_at": _iso_utc(min(occurred_at, now)),
                 # Total before any Rewards discount, and the discount the customer got.
-                "amount_minor": int(ride.final_fare or ride.estimated_fare or 0),
-                "discount_minor": int(ride.rewards_discount_amount or 0),
+                "amount_minor": xof_int(ride.final_fare or ride.estimated_fare or 0),
+                "discount_minor": xof_int(ride.rewards_discount_amount or 0),
                 "currency": ride.currency,
                 "payment_method": "cash" if payment.method is PaymentMethod.CASH else "online",
                 "professional_id": str(driver_user_id) if driver_user_id else None,
@@ -1115,7 +1115,7 @@ class PaymentService:
                 "fact_id": f"diddigo:order.refunded:{ride.id}",
                 "type": "order.refunded",
                 "occurred_at": _iso_utc(now),
-                "refunded_amount_minor": int(payment.amount),
+                "refunded_amount_minor": xof_int(payment.amount),
                 "currency": payment.currency,
                 "full": True,
             }
@@ -1181,13 +1181,13 @@ class PaymentService:
             "ride_id": str(payment.ride_id),
             "status": payment.status.value,
             "method": payment.method.value,
-            "amount": int(payment.amount),
+            "amount": xof_int(payment.amount),
             "currency": payment.currency,
             "provider": "cash",
             "provider_status": "local",
-            "gross_amount": int(ride.final_fare or ride.estimated_fare or 0),
-            "discount_amount_minor": int(ride.rewards_discount_amount or 0),
-            "client_payable_amount": int(payment.amount),
+            "gross_amount": xof_int(ride.final_fare or ride.estimated_fare or 0),
+            "discount_amount_minor": xof_int(ride.rewards_discount_amount or 0),
+            "client_payable_amount": xof_int(payment.amount),
         }
 
     async def _prepare_diddipay(
@@ -1248,7 +1248,7 @@ class PaymentService:
         intent = await (self.diddipay or DiddiPayClient()).create_payment_intent(
             {
                 "business_reference": business_reference,
-                "amount": int(amount),
+                "amount": xof_int(amount),
                 "currency": ride.currency,
                 "payer_user_id": str(payer_user_id),
                 "payee_user_id": str(ride.driver_id) if ride.driver_id else None,
@@ -1289,7 +1289,7 @@ class PaymentService:
             payment = Transaction(
                 id=Transaction.new_id(),
                 ride_id=ride_id,
-                amount=Decimal(str(intent.get("amount") or amount)),
+                amount=xof(intent.get("amount") or amount),
                 currency=str(intent.get("currency") or ride.currency),
                 method=payment_method,
                 status=status,
@@ -1435,7 +1435,7 @@ def _external_payment_payload(payment: Transaction, *, next_action: dict | None,
             "ride_id": str(payment.ride_id),
             "status": payment.status.value,
             "method": payment.method.value,
-            "amount": int(payment.amount),
+            "amount": xof_int(payment.amount),
             "currency": payment.currency,
             "provider": "diddipay",
             "provider_status": payment.provider_status,
@@ -1465,9 +1465,9 @@ def _with_ride_amounts(payload: dict, ride) -> dict:
     discount_amount = ride.rewards_discount_amount or Decimal("0")
     payload.update(
         {
-            "gross_amount": int(gross_amount) if gross_amount is not None else None,
-            "discount_amount_minor": int(discount_amount),
-            "client_payable_amount": int(_client_payable_amount(ride)),
+            "gross_amount": xof_int(gross_amount) if gross_amount is not None else None,
+            "discount_amount_minor": xof_int(discount_amount),
+            "client_payable_amount": xof_int(_client_payable_amount(ride)),
         }
     )
     return payload
@@ -1489,10 +1489,10 @@ def _intent_mismatch_reason(
     if intent.get("amount") is None or intent.get("currency") is None:
         return "provider response carries no amount/currency to verify against"
     try:
-        provider_amount = int(intent["amount"])
+        provider_amount = xof_int(intent["amount"])
     except (TypeError, ValueError):
         return "provider amount is not a number"
-    if provider_amount != int(amount) or str(intent["currency"]) != currency:
+    if provider_amount != xof_int(amount) or str(intent["currency"]) != currency:
         return "provider amount/currency differs from the local record"
     if business_reference and intent.get("business_reference") not in {None, business_reference}:
         return "provider business_reference differs from the local record"

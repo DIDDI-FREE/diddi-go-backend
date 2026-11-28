@@ -11,6 +11,7 @@ from uuid import UUID
 
 from app_base.core.error_codes import ErrorCode
 from app_base.core.errors import ApiError
+from app_base.core.money import xof, xof_int
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore
@@ -98,7 +99,7 @@ class DriverWalletService:
                 "withdrawals_succeeded_xof": sum(row["withdrawals_succeeded_xof"] for row in buckets),
                 "pending_or_disputed_xof": sum(row["pending_or_disputed_xof"] for row in buckets),
                 "bonuses_xof": sum(row["bonuses_xof"] for row in buckets),
-                "available_balance_xof": int(wallet.balance),
+                "available_balance_xof": xof_int(wallet.balance),
             },
             "buckets": buckets,
         }
@@ -140,8 +141,8 @@ class DriverWalletService:
         wallet = await self.payment_repo.get_or_create_wallet(driver_id)
         return {
             "eligible": wallet.balance >= min_balance,
-            "balance": int(wallet.balance),
-            "min_balance": int(min_balance),
+            "balance": xof_int(wallet.balance),
+            "min_balance": xof_int(min_balance),
             "currency": wallet.currency,
         }
 
@@ -212,7 +213,7 @@ class DriverWalletService:
         intent = await (self.diddipay or DiddiPayClient()).create_payment_intent(
             {
                 "business_reference": business_reference,
-                "amount": int(amount),
+                "amount": xof_int(amount),
                 "currency": "XOF",
                 "payer_user_id": str(driver_user_id),
                 "payee_user_id": None,
@@ -234,7 +235,7 @@ class DriverWalletService:
         topup = DriverTopup(
             id=topup_id,
             driver_id=driver_id,
-            amount=Decimal(str(intent.get("amount") or amount)),
+            amount=xof(intent.get("amount") or amount),
             currency=str(intent.get("currency") or "XOF"),
             method=payment_method,
             status=status,
@@ -259,8 +260,8 @@ class DriverWalletService:
             raise ApiError(
                 422,
                 "INVALID_WITHDRAWAL_AMOUNT",
-                f"Le montant doit etre un entier XOF superieur ou egal au minimum de {int(minimum)} XOF.",
-                {"minimum_amount": int(minimum), "currency": "XOF"},
+                f"Le montant doit etre un entier XOF superieur ou egal au minimum de {xof_int(minimum)} XOF.",
+                {"minimum_amount": xof_int(minimum), "currency": "XOF"},
             )
         if amount <= fees:
             raise ApiError(422, "INVALID_WITHDRAWAL_AMOUNT", "Le montant doit etre superieur aux frais.")
@@ -270,7 +271,7 @@ class DriverWalletService:
                 409,
                 "WITHDRAWAL_BALANCE_INSUFFICIENT",
                 "Solde disponible insuffisant.",
-                {"available_balance": int(wallet.balance), "requested_amount": int(amount)},
+                {"available_balance": xof_int(wallet.balance), "requested_amount": xof_int(amount)},
             )
         now = datetime.now(UTC)
         quote = DriverWithdrawalQuote(
@@ -286,9 +287,9 @@ class DriverWalletService:
         await self.payment_repo.commit()
         return {
             "quote_id": str(quote.id),
-            "amount": int(quote.amount),
-            "fees": int(quote.fees),
-            "net_amount": int(quote.net_amount),
+            "amount": xof_int(quote.amount),
+            "fees": xof_int(quote.fees),
+            "net_amount": xof_int(quote.net_amount),
             "currency": quote.currency,
             "expires_at": quote.expires_at.isoformat(),
         }
@@ -374,13 +375,13 @@ class DriverWalletService:
                     "business_reference": withdrawal.business_reference,
                     "beneficiary_reference": withdrawal.beneficiary_reference,
                     "beneficiary_destination": withdrawal.beneficiary_destination,
-                    "amount": int(withdrawal.net_amount),
+                    "amount": xof_int(withdrawal.net_amount),
                     "currency": withdrawal.currency,
                     "metadata": {
                         "driver_id": str(driver_id),
                         "withdrawal_id": str(withdrawal.id),
                         "quote_id": str(withdrawal.quote_id),
-                        "fees_xof": int(withdrawal.fees),
+                        "fees_xof": xof_int(withdrawal.fees),
                     },
                 },
                 idempotency_key=withdrawal.idempotency_key or "",
@@ -528,7 +529,7 @@ class DriverWalletService:
         return _withdrawal_payload(withdrawal)
 
     async def apply_withdrawal_provider_payload(self, withdrawal: DriverWithdrawal, payout: dict) -> DriverWithdrawal:
-        if int(payout.get("amount") or -1) != int(withdrawal.net_amount):
+        if int(payout.get("amount") or -1) != xof_int(withdrawal.net_amount):
             raise ApiError(409, "WITHDRAWAL_AMOUNT_MISMATCH", "Montant payout DiddiPay incoherent.")
         if payout.get("currency") != withdrawal.currency:
             raise ApiError(409, "WITHDRAWAL_CURRENCY_MISMATCH", "Devise payout DiddiPay incoherente.")
@@ -665,12 +666,12 @@ def _topup_status_from_payment_status(status: PaymentStatus) -> TopupStatus:
 def _wallet_payload(wallet, *, min_balance: Decimal, reserved: Decimal = Decimal("0")) -> dict:
     return {
         "driver_id": str(wallet.driver_id),
-        "balance": int(wallet.balance),
-        "available_balance": int(wallet.balance),
+        "balance": xof_int(wallet.balance),
+        "available_balance": xof_int(wallet.balance),
         "reserved_balance": int(reserved),
-        "total_balance": int(wallet.balance + reserved),
+        "total_balance": xof_int(wallet.balance + reserved),
         "currency": wallet.currency,
-        "min_balance": int(min_balance),
+        "min_balance": xof_int(min_balance),
         "can_go_online": wallet.balance >= min_balance,
     }
 
@@ -679,7 +680,7 @@ def _ledger_payload(entry: DriverLedgerEntry) -> dict:
     return {
         "id": str(entry.id),
         "driver_id": str(entry.driver_id),
-        "amount": int(entry.amount),
+        "amount": xof_int(entry.amount),
         "currency": entry.currency,
         "direction": entry.direction.value,
         "type": entry.entry_type.value,
@@ -694,10 +695,10 @@ def _ledger_payload(entry: DriverLedgerEntry) -> dict:
 def _earnings_bucket_payload(bucket) -> dict:
     return {
         "period_start": bucket.period_start,
-        "ride_earnings_xof": int(bucket.ride_earnings),
-        "platform_commissions_xof": int(bucket.platform_commissions),
-        "withdrawals_succeeded_xof": int(bucket.withdrawals_succeeded),
-        "pending_or_disputed_xof": int(bucket.pending_or_disputed),
+        "ride_earnings_xof": xof_int(bucket.ride_earnings),
+        "platform_commissions_xof": xof_int(bucket.platform_commissions),
+        "withdrawals_succeeded_xof": xof_int(bucket.withdrawals_succeeded),
+        "pending_or_disputed_xof": xof_int(bucket.pending_or_disputed),
         "bonuses_xof": int(getattr(bucket, "bonuses", 0) or 0),
     }
 
@@ -713,7 +714,7 @@ def _topup_payload(topup: DriverTopup, *, next_action: dict | None) -> dict:
     return {
         "id": str(topup.id),
         "driver_id": str(topup.driver_id),
-        "amount": int(topup.amount),
+        "amount": xof_int(topup.amount),
         "currency": topup.currency,
         "method": topup.method.value,
         "status": topup.status.value,
@@ -731,9 +732,9 @@ def _withdrawal_payload(withdrawal: DriverWithdrawal) -> dict:
         "id": str(withdrawal.id),
         "driver_id": str(withdrawal.driver_id),
         "quote_id": str(withdrawal.quote_id),
-        "amount": int(withdrawal.amount),
-        "fees": int(withdrawal.fees),
-        "net_amount": int(withdrawal.net_amount),
+        "amount": xof_int(withdrawal.amount),
+        "fees": xof_int(withdrawal.fees),
+        "net_amount": xof_int(withdrawal.net_amount),
         "currency": withdrawal.currency,
         "beneficiary_reference": withdrawal.beneficiary_reference,
         "beneficiary_destination": withdrawal.beneficiary_destination,

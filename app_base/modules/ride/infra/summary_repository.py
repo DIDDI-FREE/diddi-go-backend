@@ -6,6 +6,7 @@ from decimal import Decimal
 from sqlalchemy import and_, case, exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app_base.core.money import xof
 from app_base.modules.payment.infra.models import (
     DriverTopupModel,
     DriverWithdrawalModel,
@@ -61,7 +62,7 @@ class SqlAlchemyRideSummaryRepository:
         return RideSummaryTotals(
             rides_requested=int(row.rides_requested),
             rides_completed=int(row.rides_completed),
-            completed_fare_total_xof=Decimal(row.completed_fare_total_xof),
+            completed_fare_total_xof=xof(row.completed_fare_total_xof),
             completed_rides_without_fare=int(row.completed_rides_without_fare),
         )
 
@@ -241,7 +242,7 @@ class SqlAlchemyRideSummaryRepository:
             )
         ).one()
         return RideFinanceSummaryTotals(
-            completed_fare_total_xof=Decimal(row.completed_fare_total_xof),
+            completed_fare_total_xof=xof(row.completed_fare_total_xof),
             digital_payments_xof=Decimal(row.digital_payments_xof),
             cash_payments_xof=Decimal(row.cash_payments_xof),
             platform_commission_xof=Decimal(row.platform_commission_xof),
