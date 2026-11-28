@@ -427,7 +427,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 ## Inventaire HTTP
 
 <!-- generated:http-inventory:start -->
-148 chemins ; 162 opérations HTTP.
+149 chemins ; 163 opérations HTTP.
 
 | Méthode | Chemin | Opération | Réponses documentées |
 |---|---|---|---|
@@ -550,6 +550,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 | DELETE | `/v1/me/emergency-contact` | Delete My Emergency Contact | 200 |
 | GET | `/v1/me/offers` | List My Offers | 200, 422 |
 | GET | `/v1/me/offers/{offer_id}` | Get My Offer | 200, 422 |
+| POST | `/v1/me/promo-code` | Apply Promo Code | 200, 422 |
 | GET | `/v1/me/referral` | Get My Referral | 200, 422 |
 | POST | `/v1/me/referral/code` | Apply Referral Code | 200, 422 |
 | GET | `/v1/me/scores` | Get My Scores | 200 |

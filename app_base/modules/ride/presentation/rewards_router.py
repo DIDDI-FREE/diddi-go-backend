@@ -1,7 +1,8 @@
 """Offers and referral codes of the signed-in customer (ticket 040).
 
 Names accepted by the PM (ticket 073): `GET /v1/me/offers`, `GET /v1/me/offers/{offer_id}`,
-`POST /v1/me/referral/code`, `GET /v1/me/referral`. Pure relays to DiddiRewards.
+`POST /v1/me/referral/code`, `GET /v1/me/referral`, and `POST /v1/me/promo-code` (ticket 130).
+Pure relays to DiddiRewards.
 """
 
 from __future__ import annotations
@@ -68,6 +69,28 @@ async def apply_referral_code(
     On 503 `REWARDS_UNAVAILABLE`, send the same request again with the same `Idempotency-Key`.
     """
     return await service.apply_referral_code(
+        current_user.id,
+        code=payload.code,
+        idempotency_key=idempotency_key,
+        request_id=_request_id(request_id),
+    )
+
+
+@router.post("/promo-code")
+async def apply_promo_code(
+    payload: ReferralCodeApplyRequest,
+    service: RewardsOffersService = Depends(rewards_offers_service),
+    current_user: UserModel = Depends(get_current_active_user),
+    idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=100),
+    request_id: str | None = Header(default=None, alias="X-Request-ID"),
+) -> dict:
+    """A public promo code typed by the customer (e.g. NOEL2026), any case (ticket 130).
+
+    200 with `accepted` (the offer then applies by itself at the next estimate), or `refused` and a
+    reason: `code_unknown`, `expired`, `not_eligible`, `already_used`, `budget_exhausted`.
+    On 503 `REWARDS_UNAVAILABLE`, send the same request again with the same `Idempotency-Key`.
+    """
+    return await service.apply_promo_code(
         current_user.id,
         code=payload.code,
         idempotency_key=idempotency_key,
