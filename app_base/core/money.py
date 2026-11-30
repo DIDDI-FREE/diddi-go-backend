@@ -12,7 +12,7 @@ even) on money, and never `int()` (truncates).
 
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
 
 _ONE = Decimal("1")
 
@@ -26,6 +26,24 @@ def xof(value: Decimal | int | float | str | None) -> Decimal | None:
     except (InvalidOperation, ValueError) as exc:
         raise ValueError(f"not an amount of money: {value!r}") from exc
     return amount.quantize(_ONE, rounding=ROUND_HALF_UP)
+
+
+def xof_down(value: Decimal | int | float | str | None) -> Decimal | None:
+    """Round DOWN to the whole franc: what a professional can withdraw or is shown as available
+    (decision 2026-11-30: 64 202.50 -> 64 202). None stays None."""
+    if value is None:
+        return None
+    try:
+        amount = value if isinstance(value, Decimal) else Decimal(str(value))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError(f"not an amount of money: {value!r}") from exc
+    return amount.quantize(_ONE, rounding=ROUND_FLOOR)
+
+
+def is_whole_francs(value: Decimal | int | float | str) -> bool:
+    """True when an amount typed by a user has no decimals (decision 2026-11-30: refused, not rounded)."""
+    amount = value if isinstance(value, Decimal) else Decimal(str(value))
+    return amount == amount.to_integral_value()
 
 
 def xof_int(value: Decimal | int | float | str | None) -> int | None:

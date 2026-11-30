@@ -14,7 +14,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 from app_base.core.errors import ApiError
-from app_base.core.money import xof, xof_int
+from app_base.core.money import is_whole_francs, xof, xof_int
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.auth.domain.interfaces import UserRepository
@@ -1669,6 +1669,14 @@ def _early_stop_payload(ride: Ride, *, amount: Decimal, provisional: bool) -> di
 
 
 def _supplement_amount(supplement_type: str, requested_amount: Decimal | None) -> Decimal:
+    if requested_amount is not None and not is_whole_francs(requested_amount):
+        # An amount typed by a user is refused, not rounded (decision 2026-11-30).
+        raise ApiError(
+            422,
+            "INVALID_SUPPLEMENT_AMOUNT",
+            "Le montant doit etre un nombre entier de francs.",
+            {"field": "amount", "reason": "not_whole_francs"},
+        )
     fixed = _SUPPLEMENT_FIXED_AMOUNTS.get(supplement_type)
     if fixed is not None:
         if requested_amount is not None and requested_amount != fixed:
