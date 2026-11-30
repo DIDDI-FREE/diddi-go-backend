@@ -11,7 +11,7 @@ from uuid import UUID
 
 from app_base.core.error_codes import ErrorCode
 from app_base.core.errors import ApiError
-from app_base.core.money import xof, xof_int
+from app_base.core.money import xof, xof_down, xof_int
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore
@@ -99,7 +99,7 @@ class DriverWalletService:
                 "withdrawals_succeeded_xof": sum(row["withdrawals_succeeded_xof"] for row in buckets),
                 "pending_or_disputed_xof": sum(row["pending_or_disputed_xof"] for row in buckets),
                 "bonuses_xof": sum(row["bonuses_xof"] for row in buckets),
-                "available_balance_xof": xof_int(wallet.balance),
+                "available_balance_xof": int(xof_down(wallet.balance)),
             },
             "buckets": buckets,
         }
@@ -266,12 +266,12 @@ class DriverWalletService:
         if amount <= fees:
             raise ApiError(422, "INVALID_WITHDRAWAL_AMOUNT", "Le montant doit etre superieur aux frais.")
         wallet = await self.payment_repo.get_or_create_wallet(driver_id)
-        if wallet.balance < amount:
+        if xof_down(wallet.balance) < amount:  # what can be withdrawn is rounded down
             raise ApiError(
                 409,
                 "WITHDRAWAL_BALANCE_INSUFFICIENT",
                 "Solde disponible insuffisant.",
-                {"available_balance": xof_int(wallet.balance), "requested_amount": xof_int(amount)},
+                {"available_balance": int(xof_down(wallet.balance)), "requested_amount": xof_int(amount)},
             )
         now = datetime.now(UTC)
         quote = DriverWithdrawalQuote(
@@ -667,7 +667,8 @@ def _wallet_payload(wallet, *, min_balance: Decimal, reserved: Decimal = Decimal
     return {
         "driver_id": str(wallet.driver_id),
         "balance": xof_int(wallet.balance),
-        "available_balance": xof_int(wallet.balance),
+        # What the driver can withdraw: rounded DOWN (decision 2026-11-30).
+        "available_balance": int(xof_down(wallet.balance)),
         "reserved_balance": int(reserved),
         "total_balance": xof_int(wallet.balance + reserved),
         "currency": wallet.currency,
