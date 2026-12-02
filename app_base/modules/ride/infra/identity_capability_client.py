@@ -8,6 +8,7 @@ from datetime import UTC
 
 import httpx
 
+from app_base.core.observability.context import valid_request_id
 from app_base.core.settings import settings
 from app_base.modules.ride.domain.capability_projection import DriverCapabilityProjectionEvent
 
@@ -65,7 +66,9 @@ class IdentityCapabilityClient:
                 "Authorization": f"Bearer {token}",
                 "X-Client-ID": str(self.client_id),
             }
-            if event.request_id:
+            # P5: the id of the request that queued the change; else the worker run's id
+            # (added by the httpx hook).
+            if valid_request_id(event.request_id):
                 headers["X-Request-ID"] = event.request_id
             response = await self._http().patch(
                 f"/identity/v1/pro/internal/users/{event.user_id}/capabilities/diddigo/driver/status",
@@ -120,7 +123,6 @@ class IdentityCapabilityClient:
                     "Authorization": f"Bearer {token}",
                     "X-Client-ID": str(self.client_id),
                     "Idempotency-Key": event.event_id,
-                    "X-Request-ID": event.event_id,
                 },
                 json=body,
             )

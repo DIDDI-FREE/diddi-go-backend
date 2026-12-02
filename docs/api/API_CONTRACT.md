@@ -520,7 +520,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 | GET | `/v1/drivers/kyc` | List Driver Kyc Queue | 200, 422 |
 | POST | `/v1/drivers/kyc/resubmit` | Resubmit Kyc | 200, 422 |
 | GET | `/v1/drivers/me` | Get My Profile | 200 |
-| GET | `/v1/drivers/me/bonuses` | Get My Driver Bonuses | 200, 422 |
+| GET | `/v1/drivers/me/bonuses` | Get My Driver Bonuses | 200 |
 | PATCH | `/v1/drivers/me/profile-photo` | Update My Profile Photo | 200, 422 |
 | PUT | `/v1/drivers/me/vehicle` | Update My Vehicle | 200, 422 |
 | GET | `/v1/drivers/me/wallet` | Get My Wallet | 200 |
@@ -548,10 +548,10 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 | GET | `/v1/me/emergency-contact` | Get My Emergency Contact | 200 |
 | PUT | `/v1/me/emergency-contact` | Upsert My Emergency Contact | 200, 422 |
 | DELETE | `/v1/me/emergency-contact` | Delete My Emergency Contact | 200 |
-| GET | `/v1/me/offers` | List My Offers | 200, 422 |
+| GET | `/v1/me/offers` | List My Offers | 200 |
 | GET | `/v1/me/offers/{offer_id}` | Get My Offer | 200, 422 |
 | POST | `/v1/me/promo-code` | Apply Promo Code | 200, 422 |
-| GET | `/v1/me/referral` | Get My Referral | 200, 422 |
+| GET | `/v1/me/referral` | Get My Referral | 200 |
 | POST | `/v1/me/referral/code` | Apply Referral Code | 200, 422 |
 | GET | `/v1/me/scores` | Get My Scores | 200 |
 | GET | `/v1/partners/me` | Get My Partners | 200 |

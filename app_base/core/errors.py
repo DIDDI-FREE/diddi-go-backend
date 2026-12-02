@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from sqlalchemy.exc import SQLAlchemyError
 
-from app_base.core.observability import log_event
+from app_base.core.observability import get_request_id, log_event
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -56,7 +56,7 @@ def api_error_response(
 
 
 async def api_error_handler(_: Request, exc: ApiError) -> JSONResponse:
-    request_id = getattr(_.state, "request_id", None)
+    request_id = get_request_id()
     if _.url.path in _WITHDRAWAL_PATHS:
         log_event(
             "withdrawal.request.rejected", level="warning", request_id=request_id,
@@ -84,7 +84,7 @@ async def api_error_handler(_: Request, exc: ApiError) -> JSONResponse:
 
 
 async def request_validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    request_id = getattr(request.state, "request_id", None)
+    request_id = get_request_id()
     if request.url.path in _WITHDRAWAL_PATHS:
         # Pydantic's input, ctx and even custom messages may contain OTPs or
         # phone numbers. Only allow known field names and built-in error types.
@@ -112,7 +112,7 @@ async def request_validation_error_handler(request: Request, exc: RequestValidat
 
 
 async def infrastructure_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    request_id = getattr(request.state, "request_id", None)
+    request_id = get_request_id()
     if isinstance(exc, SQLAlchemyError):
         code = "DATABASE_UNAVAILABLE"
         message = "Le service de base de donnees est temporairement indisponible."
@@ -138,7 +138,7 @@ async def infrastructure_error_handler(request: Request, exc: Exception) -> JSON
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    request_id = getattr(request.state, "request_id", None)
+    request_id = get_request_id()
     logger.error(
         "unhandled_request_error request_id=%s path=%s exception_type=%s",
         request_id,

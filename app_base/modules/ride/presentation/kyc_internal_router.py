@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app_base.core.auth_deps import require_backoffice_service_token, require_s2s_admin_actor
 from app_base.core.deps import backoffice_audit_repo, driver_service, kyc_command_store, session_dep
 from app_base.core.observability import log_event
+from app_base.core.observability.context import REQUEST_ID_HEADER_PATTERN
 from app_base.core.s2s_command_store import S2SCommandStore
 from app_base.core.service_scopes import KYC_DECIDE, KYC_READ
 from app_base.modules.audit.domain.entities import BackofficeAuditEvent
@@ -71,7 +72,7 @@ async def _decide(
     notes: str | None,
     documents: list[dict],
     request: Request,
-    request_id: UUID,
+    request_id: str,
     idempotency_key: str,
     claims: dict,
     actor: User,
@@ -141,7 +142,7 @@ async def _decide_vehicle(
     notes: str | None,
     documents: list[dict],
     request: Request,
-    request_id: UUID,
+    request_id: str,
     idempotency_key: str,
     claims: dict,
     actor: User,
@@ -209,7 +210,7 @@ async def approve_driver_kyc(
     driver_id: UUID,
     payload: DriverKycApproveRequest,
     request: Request,
-    request_id: UUID = Header(alias="X-Request-ID"),
+    request_id: str = Header(alias="X-Request-ID", pattern=REQUEST_ID_HEADER_PATTERN),
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
     claims: dict = Depends(require_kyc_decide),
     actor: User = Depends(require_s2s_admin_actor),
@@ -231,7 +232,7 @@ async def reject_driver_kyc(
     driver_id: UUID,
     payload: DriverKycRejectRequest,
     request: Request,
-    request_id: UUID = Header(alias="X-Request-ID"),
+    request_id: str = Header(alias="X-Request-ID", pattern=REQUEST_ID_HEADER_PATTERN),
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
     claims: dict = Depends(require_kyc_decide),
     actor: User = Depends(require_s2s_admin_actor),
@@ -253,7 +254,7 @@ async def approve_vehicle_kyv(
     vehicle_id: UUID,
     payload: DriverKycApproveRequest,
     request: Request,
-    request_id: UUID = Header(alias="X-Request-ID"),
+    request_id: str = Header(alias="X-Request-ID", pattern=REQUEST_ID_HEADER_PATTERN),
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
     claims: dict = Depends(require_kyc_decide),
     actor: User = Depends(require_s2s_admin_actor),
@@ -275,7 +276,7 @@ async def reject_vehicle_kyv(
     vehicle_id: UUID,
     payload: DriverKycRejectRequest,
     request: Request,
-    request_id: UUID = Header(alias="X-Request-ID"),
+    request_id: str = Header(alias="X-Request-ID", pattern=REQUEST_ID_HEADER_PATTERN),
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
     claims: dict = Depends(require_kyc_decide),
     actor: User = Depends(require_s2s_admin_actor),

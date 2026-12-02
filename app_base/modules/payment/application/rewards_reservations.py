@@ -21,9 +21,8 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app_base.core.database import async_session_factory
-from app_base.core.observability import log_event
+from app_base.core.observability import log_event, worker_iteration
 from app_base.core.settings import settings
-from app_base.core.telemetry import worker_iteration
 from app_base.modules.payment.application.services import PaymentService
 from app_base.modules.payment.domain.entities import PaymentStatus
 from app_base.modules.payment.infra.repositories import SqlAlchemyPaymentRepository

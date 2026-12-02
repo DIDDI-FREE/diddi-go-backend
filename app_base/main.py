@@ -18,10 +18,8 @@ from app_base.core.errors import (
 )
 from app_base.core.lifespan import lifespan
 from app_base.core.metrics import render_prometheus
-from app_base.core.observability import configure_observability
-from app_base.core.request_logging import RequestLoggingMiddleware
+from app_base.core.observability import setup_observability, worker_health
 from app_base.core.settings import settings
-from app_base.core.telemetry import configure_telemetry, worker_health
 from app_base.modules.auth.presentation.router import router as auth_router
 from app_base.modules.notification.presentation import router as notification_router
 from app_base.modules.observability.presentation.router import router as observability_router
@@ -54,11 +52,14 @@ from app_base.modules.ride.presentation.summary_router import router as ride_sum
 from app_base.modules.ride.presentation.support_context_router import router as support_context_router
 from app_base.modules.ride.presentation.websocket import router as ride_ws_router
 
-configure_observability(log_level=settings.log_level)
-configure_telemetry()
-
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
-app.add_middleware(RequestLoggingMiddleware)
+# P1-P6 (standard section 10): logs, tracing, X-Request-ID in and out, crash 500 included.
+setup_observability(
+    app,
+    environment=settings.environment,
+    component=settings.diddi_component,
+    log_level=settings.log_level,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,

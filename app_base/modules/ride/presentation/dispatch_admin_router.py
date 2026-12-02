@@ -21,6 +21,7 @@ from app_base.core.deps import (
     session_dep,
 )
 from app_base.core.observability import log_event
+from app_base.core.observability.context import REQUEST_ID_HEADER_PATTERN
 from app_base.core.service_scopes import DISPATCH_READ, DISPATCH_WRITE
 from app_base.modules.audit.domain.entities import BackofficeAuditEvent
 from app_base.modules.audit.domain.interfaces import BackofficeAuditRepository
@@ -67,7 +68,7 @@ async def get_dispatch_config(
 async def put_dispatch_config(
     body: DispatchConfigBody,
     request: Request,
-    request_id: UUID = Header(alias="X-Request-ID"),
+    request_id: str = Header(alias="X-Request-ID", pattern=REQUEST_ID_HEADER_PATTERN),
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
     claims: dict = Depends(require_dispatch_write),
     actor: User = Depends(require_s2s_admin_actor),
@@ -127,7 +128,7 @@ async def get_driver_priority(
 async def grant_priority_boost(
     body: PriorityBoostRequest,
     request: Request,
-    request_id: UUID = Header(alias="X-Request-ID"),
+    request_id: str = Header(alias="X-Request-ID", pattern=REQUEST_ID_HEADER_PATTERN),
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
     claims: dict = Depends(require_dispatch_write),
     actor: User = Depends(require_s2s_admin_actor),

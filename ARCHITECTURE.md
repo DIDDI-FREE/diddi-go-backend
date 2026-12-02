@@ -14,7 +14,7 @@ It does NOT own identity (DiddiFreeID), payment execution (DiddiPay), maps/routi
 - Migrations: Alembic (`alembic/`), run at container start (`docker/start.sh`).
 - Redis 7: driver locations, ride offers, idempotency stores, payment return contexts, caches, (the Rewards Redis stream is no longer written: facts protocol).
 - HTTP client: httpx. JWT: PyJWT (HS256 local, RS256 via JWKS).
-- Observability: OpenTelemetry OTLP HTTP, Prometheus text on `/metrics` (`app_base/core/telemetry.py`, `metrics.py`).
+- Observability: OpenTelemetry OTLP HTTP, Prometheus text on `/metrics` (`app_base/core/observability/`, `metrics.py`).
 - Tooling: uv (`uv.lock`), ruff, pytest + pytest-asyncio. Docs portal: mkdocs (`mkdocs.yml`, `Dockerfile.docs`).
 
 ## 3. Layout
@@ -43,7 +43,15 @@ Each module is a vertical slice: `presentation/` (routers, schemas) → `applica
 - Routers get services through FastAPI `Depends` factories in `app_base/core/deps.py`. Add new wiring there.
 - Long-lived clients (DiddiMap, DiddiPay, DiddiRewards, DiddiFiles, identity capabilities, SMS, Redis) are created once in `app_base/core/lifespan.py` and stored on `app.state`.
 - All business errors are raised as `ApiError(status, code, message, details)` (`app_base/core/errors.py`); codes live in `app_base/core/error_codes.py`.
-- Structured logs go through `log_event()` (`app_base/core/observability.py`).
+- Structured logs go through `log_event()` (`app_base/core/observability/events.py`).
+- **Request correlation P1-P6** (standard section 10, ticket 179), in `app_base/core/observability/`, copied from the reference skeleton (`coord/standards/reference/service-skeleton`, decision 2026-12-02), one wiring call `setup_observability(app, ...)` in `main.py`:
+  - P1 `request_logging.py`: pure ASGI middleware outside Starlette's error middleware. `X-Request-ID` kept if it matches `[A-Za-z0-9._-]{1,128}`, `X-Correlation-ID` used only when it is absent, else a new UUID; W3C `traceparent` read; `X-Request-ID` on every response, crash 500 included; one access line `http.request.completed` / `http.request.failed` (route template, method, status, `duration_ms`, user id and role) and the HTTP metrics.
+  - P2 `context.py`: the one ContextVar, reset in `finally`. Presentation reads it with `get_request_id()`; domain and application never do.
+  - P3 `logging.py`: one JSON line per log on the root logger (every library), `request_id` / `trace_id` / `span_id` when known, absent ones omitted. `log_event()` keeps its API. Uvicorn access log off (`--no-access-log` in `docker/start.sh`). `otlp_logs.py` sends the same lines to DiddiObserve when `OTEL_LOGS_ENABLED=true`.
+  - P4 `http_client.py`: every `httpx` client sends `X-Request-ID` (bound id, else a new one; a header set by the caller is kept), tracing on or off. `traceparent` added by the httpx instrumentation when tracing is on. One place (`_propagate_to`) for a later allow-list (D9: all hosts for now).
+  - P5 `async_context.py`, `workers.py`: each worker run gets an execution id `<job>-<16 hex>` (`worker_iteration`). Rewards facts keep the ids of the request that queued them under `_ctx` in the outbox payload (captured in `payment/infra/repositories.py`, removed and restored in `DiddiRewardsClient.report_fact`), never sent to Rewards. The capability outbox keeps its `request_id` column (captured in the repository).
+  - P6 `tracing.py`: OTLP HTTP/protobuf, off when `OTEL_EXPORTER_OTLP_ENDPOINT` is empty, ParentBased (10 % in production, 100 % elsewhere, `OTEL_TRACES_SAMPLER_ARG` overrides), only allow-listed span attributes exported (no URL, query, header). An empty certificate setting never turns HTTPS verification off.
+  - Tests: `tests/test_correlation.py` (the 16 reference cases).
 - The layering is not strict in practice: `ride/application/services.py` imports `ride/infra/diddirewards_client.py`, `core/auth_deps.py` imports module repositories, and the payment service reads and saves rides. The graph reports no import cycles (`graphify-out/GRAPH_REPORT.md`).
 - **The rules are now checked** (standard section 9, ticket 161). `pyproject.toml` (`[tool.ruff.lint]`: TID251 banned imports, C901 max 15, T20, ERA001) and `tests/test_architecture.py` (domain imports, application -> infra/presentation, settings read, files over 800 lines; marked `unit`, static). Today's violations are the baseline: `per-file-ignores` lines marked `# baseline` and `tests/architecture_baseline.txt`. The check fails on a new violation, and on a baseline line that is no longer a violation. The list may only shrink.
 

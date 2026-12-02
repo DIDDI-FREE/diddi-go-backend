@@ -100,10 +100,8 @@ async def get_ride_support_context(
 ) -> SupportRideContextResponse:
     projection = await RideSupportContextResolver(session).resolve(ride_id)
     fetched_at = datetime.now(UTC)
-    request_id = getattr(request.state, "request_id", None)
     log_event(
         "support.context.ride.fetched",
-        request_id=request_id,
         ride_id=str(ride_id),
         ride_status=projection.status,
     )

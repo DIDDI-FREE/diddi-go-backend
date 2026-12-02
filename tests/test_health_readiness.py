@@ -3,12 +3,13 @@ from unittest.mock import AsyncMock
 
 import httpx
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from redis.exceptions import ConnectionError as RedisConnectionError
 from sqlalchemy.exc import OperationalError
 
 from app_base.core.database import get_session
 from app_base.core.errors import ApiError, api_error_handler, infrastructure_error_handler, unhandled_exception_handler
+from app_base.core.observability.request_logging import install_request_middleware
 from app_base.main import app
 
 pytestmark = pytest.mark.unit
@@ -107,12 +108,13 @@ async def test_error_response_preserves_request_id_header() -> None:
     test_app.add_exception_handler(ApiError, api_error_handler)
 
     @test_app.get("/failure")
-    async def failure(request: Request):
-        request.state.request_id = "request-123"
+    async def failure():
         raise ApiError(503, "DATABASE_UNAVAILABLE", "database down")
 
+    install_request_middleware(test_app)
     transport = httpx.ASGITransport(app=test_app, raise_app_exceptions=False)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/failure")
+        response = await client.get("/failure", headers={"X-Request-ID": "request-123"})
     assert response.status_code == 503
     assert response.headers["X-Request-ID"] == "request-123"
+    assert response.json()["error"]["details"]["request_id"] == "request-123"

@@ -718,46 +718,17 @@ paths:
       summary: List My Offers
       description: Every offer of the customer valid on rides, all states, history included, newest first.
       operationId: list_my_offers_v1_me_offers_get
-      security:
-      - OAuth2PasswordBearer: []
-      parameters:
-      - name: X-Request-ID
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Request-Id
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                type: object
                 additionalProperties: true
+                type: object
                 title: Response List My Offers V1 Me Offers Get
-        '422':
-          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiErrorEnvelope'
-              examples:
-                validation:
-                  summary: Exemple synthétique de validation locale
-                  value:
-                    error:
-                      code: VALIDATION_ERROR
-                      message: La requête est invalide.
-                      details:
-                        violations:
-                        - loc:
-                          - query
-                          - q
-                          msg: Field required
-                          type: missing
+      security:
+      - OAuth2PasswordBearer: []
       x-contract:
         source: app.openapi() ; opération list_my_offers_v1_me_offers_get
         purpose: List My Offers
@@ -786,14 +757,6 @@ paths:
           type: string
           format: uuid
           title: Offer Id
-      - name: X-Request-ID
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Request-Id
       responses:
         '200':
           description: Successful Response
@@ -855,14 +818,6 @@ paths:
           minLength: 8
           maxLength: 100
           title: Idempotency-Key
-      - name: X-Request-ID
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Request-Id
       requestBody:
         required: true
         content:
@@ -934,14 +889,6 @@ paths:
           minLength: 8
           maxLength: 100
           title: Idempotency-Key
-      - name: X-Request-ID
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Request-Id
       requestBody:
         required: true
         content:
@@ -995,46 +942,17 @@ paths:
       summary: Get My Referral
       description: My referral code, the link to share (null for now), the limits and the friends count.
       operationId: get_my_referral_v1_me_referral_get
-      security:
-      - OAuth2PasswordBearer: []
-      parameters:
-      - name: X-Request-ID
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Request-Id
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                type: object
                 additionalProperties: true
+                type: object
                 title: Response Get My Referral V1 Me Referral Get
-        '422':
-          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiErrorEnvelope'
-              examples:
-                validation:
-                  summary: Exemple synthétique de validation locale
-                  value:
-                    error:
-                      code: VALIDATION_ERROR
-                      message: La requête est invalide.
-                      details:
-                        violations:
-                        - loc:
-                          - query
-                          - q
-                          msg: Field required
-                          type: missing
+      security:
+      - OAuth2PasswordBearer: []
       x-contract:
         source: app.openapi() ; opération get_my_referral_v1_me_referral_get
         purpose: Get My Referral
@@ -1058,46 +976,17 @@ paths:
 
         Paid bonuses are also wallet lines of type `rewards_bonus` (`GET /v1/drivers/me/wallet/ledger`).'
       operationId: get_my_driver_bonuses_v1_drivers_me_bonuses_get
-      security:
-      - OAuth2PasswordBearer: []
-      parameters:
-      - name: X-Request-ID
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Request-Id
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                type: object
                 additionalProperties: true
+                type: object
                 title: Response Get My Driver Bonuses V1 Drivers Me Bonuses Get
-        '422':
-          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiErrorEnvelope'
-              examples:
-                validation:
-                  summary: Exemple synthétique de validation locale
-                  value:
-                    error:
-                      code: VALIDATION_ERROR
-                      message: La requête est invalide.
-                      details:
-                        violations:
-                        - loc:
-                          - query
-                          - q
-                          msg: Field required
-                          type: missing
+      security:
+      - OAuth2PasswordBearer: []
       x-contract:
         source: app.openapi() ; opération get_my_driver_bonuses_v1_drivers_me_bonuses_get
         purpose: Get My Driver Bonuses
@@ -1238,31 +1127,20 @@ paths:
       - ride
       summary: Estimate Pricing
       operationId: estimate_pricing_v1_rides_pricing_estimate_post
-      security:
-      - OAuth2PasswordBearer: []
-      parameters:
-      - name: X-Request-ID
-        in: header
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: X-Request-Id
       requestBody:
-        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/PricingEstimateRequest'
+        required: true
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                type: object
                 additionalProperties: true
+                type: object
                 title: Response Estimate Pricing V1 Rides Pricing Estimate Post
         '422':
           description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
@@ -1284,6 +1162,8 @@ paths:
                           - q
                           msg: Field required
                           type: missing
+      security:
+      - OAuth2PasswordBearer: []
       x-contract:
         source: app.openapi() ; opération estimate_pricing_v1_rides_pricing_estimate_post
         purpose: Estimate Pricing
@@ -3495,7 +3375,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -3607,7 +3487,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -4006,7 +3886,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -4115,7 +3995,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -4224,7 +4104,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -4333,7 +4213,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -4489,7 +4369,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -4711,7 +4591,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -4900,7 +4780,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -5072,7 +4952,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -5244,7 +5124,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -5416,7 +5296,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -5525,7 +5405,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -5628,7 +5508,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -5737,7 +5617,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -5846,7 +5726,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -5955,7 +5835,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -6058,7 +5938,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -6168,7 +6048,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -6278,7 +6158,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -6381,7 +6261,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -6497,7 +6377,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -6614,7 +6494,7 @@ paths:
         required: true
         schema:
           type: string
-          format: uuid
+          pattern: ^[A-Za-z0-9._-]{1,128}$
           title: X-Request-Id
       - name: Idempotency-Key
         in: header
@@ -10777,7 +10657,7 @@ paths:
                 type: object
                 title: Response Health Health Get
       x-contract:
-        source: app_base/main.py:107
+        source: app_base/main.py:108
         purpose: Health
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -10798,7 +10678,7 @@ paths:
             application/json:
               schema: {}
       x-contract:
-        source: app_base/main.py:112
+        source: app_base/main.py:113
         purpose: Readiness
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.

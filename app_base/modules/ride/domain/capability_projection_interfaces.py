@@ -14,7 +14,7 @@ from app_base.modules.ride.domain.capability_projection import (
 
 class DriverCapabilityProjectionRepository(Protocol):
     async def enqueue(
-        self, user_id: UUID, *, operational_status: str, actions: list[str], request_id: str | None,
+        self, user_id: UUID, *, operational_status: str, actions: list[str], request_id: str | None = None,
     ) -> DriverCapabilityProjectionEvent | None: ...
 
     async def list_due(self, *, now: datetime, limit: int) -> list[DriverCapabilityProjectionEvent]: ...

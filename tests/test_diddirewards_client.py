@@ -4,6 +4,8 @@ from uuid import UUID
 import httpx
 import pytest
 
+from app_base.core.observability.context import bind_request_id, reset_request_id
+from app_base.core.observability.http_client import install_request_id_propagation
 from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
 
 
@@ -34,18 +36,24 @@ async def test_quote_uses_explicit_diddigo_contract_and_headers() -> None:
         service_token="secret-token",
         transport=httpx.MockTransport(handler),
     )
-    result = await client.quote(
-        consumer_id=UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
-        campaign_id="campaign-1",
-        amount_initial_minor=5000,
-        request_id="request-1",
-    )
+    install_request_id_propagation()
+    token = bind_request_id("bound-request-1")
+    try:
+        result = await client.quote(
+            consumer_id=UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+            campaign_id="campaign-1",
+            amount_initial_minor=5000,
+            request_id="ride-id-is-not-a-request-id",
+        )
+    finally:
+        reset_request_id(token)
 
     assert result["eligible"] is True
     assert str(seen["request"].url) == "http://rewards.test/internal/v1/rewards/integrations/diddigo/benefits/quote"
     assert seen["request"].headers["Authorization"] == "Bearer secret-token"
     assert seen["request"].headers["X-Client-ID"] == "diddigo-staging"
-    assert seen["request"].headers["X-Request-ID"] == "request-1"
+    # Ticket 179: the bound request id is sent, never a business id passed by the caller.
+    assert seen["request"].headers["X-Request-ID"] == "bound-request-1"
     assert b'"service_code":"go"' in seen["json"]
 
 

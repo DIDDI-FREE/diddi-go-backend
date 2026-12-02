@@ -236,7 +236,9 @@ async def test_s2s_kyc_decision_requires_idempotency_key(kyc_api) -> None:
 async def test_s2s_kyc_decision_requires_request_id(kyc_api) -> None:
     app, _, actor, _ = kyc_api
     headers = _headers(actor_id=actor.id, idempotency_key="kyc-decision-000")
-    headers.pop("X-Request-ID")
+    # The httpx hook (P4) adds X-Request-ID to any call without one, so "missing" cannot be sent
+    # from an httpx client any more: send an invalid one (not [A-Za-z0-9._-]{1,128}).
+    headers["X-Request-ID"] = "bad id!"
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             f"/internal/v1/drivers/{uuid4()}/kyc/approve",

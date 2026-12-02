@@ -19,7 +19,7 @@ import httpx
 
 from app_base.core.error_codes import ErrorCode
 from app_base.core.errors import ApiError
-from app_base.core.observability import current_request_id, log_event
+from app_base.core.observability import log_event
 from app_base.shared_kernel.contracts.routing import GeoPoint, RouteTracePoint
 from app_base.shared_kernel.types import GeoPoint as _GeoPoint
 
@@ -95,10 +95,7 @@ class DiddiMapRoutingClient:
         )
 
     async def _auth_headers(self, scope: str) -> dict[str, str]:
-        headers: dict[str, str] = {}
-        request_id = current_request_id()
-        if request_id:
-            headers["X-Request-ID"] = request_id
+        headers: dict[str, str] = {}  # X-Request-ID is added by the httpx hook (P4)
         if self._s2s_configured:
             headers["Authorization"] = f"Bearer {await self._service_access_token(scope)}"
             headers["X-Client-ID"] = str(self.service_client_id)

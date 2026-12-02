@@ -16,7 +16,7 @@ class BackofficeAuditEvent:
     action: str
     target_type: str
     target_id: UUID
-    request_id: UUID
+    request_id: str  # X-Request-ID, [A-Za-z0-9._-]{1,128} (decision D8)
     idempotency_key: str
     outcome: str = "completed"
     reason: str | None = None

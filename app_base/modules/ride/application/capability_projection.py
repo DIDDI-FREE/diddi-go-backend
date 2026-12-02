@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from app_base.core.metrics import increment
-from app_base.core.observability import current_request_id, log_event
+from app_base.core.observability import log_event
 from app_base.modules.ride.domain.capability_projection import DriverProjectionCandidate
 from app_base.modules.ride.domain.capability_projection_interfaces import (
     DriverCapabilityProjectionRepository,
@@ -30,7 +30,6 @@ class DurableDriverCapabilityPublisher(CapabilityStatusPublisher):
             user_id,
             operational_status=operational_status,
             actions=actions,
-            request_id=current_request_id(),
         )
         if event is None:
             log_event(
@@ -123,7 +122,6 @@ class DriverCapabilityProjectionDispatcher:
                 candidate.user_id,
                 operational_status=status,
                 actions=actions,
-                request_id="capability-reconciliation",
             )
             if event is not None:
                 enqueued += 1

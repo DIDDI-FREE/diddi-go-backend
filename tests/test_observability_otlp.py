@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 import logging.config
 from copy import deepcopy
@@ -8,8 +7,10 @@ from copy import deepcopy
 import pytest
 from uvicorn.config import LOGGING_CONFIG
 
+from app_base.core.observability.context import bind_request_id, reset_request_id
+from app_base.core.observability.logging import configure_logging
+from app_base.core.observability.otlp_logs import HANDLER_NAME, OTelLogHandler, install_otel_log_handler
 from app_base.core.settings import Settings
-from app_base.core.telemetry import OTelLogHandler, _install_otel_log_handler
 
 pytestmark = pytest.mark.unit
 
@@ -30,54 +31,55 @@ def test_diddigo_onboarding_variable_contract_is_supported() -> None:
     assert configured.otel_logs_enabled is True
 
 
-def test_otlp_log_handler_forwards_cleaned_json_record() -> None:
-    class FakeLogger:
-        def __init__(self) -> None:
-            self.body = None
+class _FakeLogger:
+    def __init__(self) -> None:
+        self.emitted: list[dict] = []
 
-        def emit(self, **kwargs):
-            self.body = kwargs["body"]
-
-    class FakeProvider:
-        def __init__(self) -> None:
-            self.logger = FakeLogger()
-
-        def get_logger(self, _name: str):
-            return self.logger
-
-    provider = FakeProvider()
-    handler = OTelLogHandler(provider)
-    payload = {"schema_version": "1.0.0", "event": "synthetic", "attributes": {"ok": True}}
-    handler.emit(logging.LogRecord("test", logging.INFO, __file__, 1, json.dumps(payload), (), None))
-
-    assert provider.logger.body == payload
+    def emit(self, **kwargs) -> None:
+        self.emitted.append(kwargs)
 
 
-def test_uvicorn_error_uses_one_otlp_handler_without_duplicates() -> None:
-    class FakeLogger:
-        def __init__(self) -> None:
-            self.emitted = []
+class _FakeProvider:
+    def __init__(self) -> None:
+        self.logger = _FakeLogger()
 
-        def emit(self, **kwargs):
-            self.emitted.append(kwargs)
+    def get_logger(self, _name: str) -> _FakeLogger:
+        return self.logger
 
-    class FakeProvider:
-        def __init__(self) -> None:
-            self.logger = FakeLogger()
 
-        def get_logger(self, _name: str):
-            return self.logger
+def test_otlp_log_handler_forwards_the_json_body_with_ids() -> None:
+    provider = _FakeProvider()
+    handler = OTelLogHandler(provider, {"service.name": "diddigo"})
+    record = logging.LogRecord("diddigo", logging.WARNING, __file__, 1, "synthetic", (), None)
+    record.event = "synthetic"
+    record.diddi_attributes = {"ok": True}
+    token = bind_request_id("otlp-1")
+    try:
+        handler.emit(record)
+    finally:
+        reset_request_id(token)
 
+    body = provider.logger.emitted[-1]["body"]
+    assert body["event"] == "synthetic"
+    assert body["attributes"] == {"ok": True}
+    assert body["request_id"] == "otlp-1"
+    assert body["level"] == "warn"
+
+
+def test_uvicorn_error_reaches_one_otlp_handler_without_duplicates() -> None:
+    # Uvicorn configures its loggers before the app is imported; our setup takes them over.
     logging.config.dictConfig(deepcopy(LOGGING_CONFIG))
-    logger = logging.getLogger("uvicorn.error")
-    provider = FakeProvider()
+    configure_logging("INFO", {"service.name": "diddigo"})
+    provider = _FakeProvider()
 
-    _install_otel_log_handler(provider)
-    _install_otel_log_handler(provider)
-    otel_handlers = [handler for handler in logger.handlers if getattr(handler, "_diddigo_otel_handler", False)]
+    install_otel_log_handler(provider)
+    install_otel_log_handler(provider)
+    root = logging.getLogger()
+    otlp_handlers = [h for h in root.handlers if h.get_name() == HANDLER_NAME]
 
-    logger.info(json.dumps({"schema_version": "1.0.0", "event": "uvicorn.test"}))
+    logging.getLogger("uvicorn.error").info("server started")
 
-    assert len(otel_handlers) == 1
+    assert len(otlp_handlers) == 1
     assert len(provider.logger.emitted) == 1
-    assert provider.logger.emitted[0]["body"]["event"] == "uvicorn.test"
+    assert provider.logger.emitted[0]["body"]["message"] == "server started"
+    root.removeHandler(otlp_handlers[0])
