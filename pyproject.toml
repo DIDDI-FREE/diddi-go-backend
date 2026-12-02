@@ -55,9 +55,55 @@ ignore = [
     "UP042",
 ]
 
+# Architecture guard (standard section 9). The existing `select` is kept as is.
+extend-select = [
+    "TID251",  # banned imports outside infra/presentation/core
+    "C901",    # complexity
+    "E722",    # bare except
+    "T20",     # print
+    "ERA001",  # commented-out code
+    "F401",    # unused imports
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"sqlalchemy".msg = "Standard section 9: SQLAlchemy only in infra/, presentation/, core/. Use a port in domain/."
+"redis".msg = "Standard section 9: Redis only in infra/, presentation/, core/. Use a port in domain/."
+"httpx".msg = "Standard section 9: HTTP clients only in infra/, presentation/, core/. Use a port in domain/."
+"requests".msg = "Standard section 9: HTTP clients only in infra/, presentation/, core/. Use a port in domain/."
+"fastapi".msg = "Standard section 9: FastAPI only in presentation/, core/, main.py. Not in domain/ or application/."
+
 [tool.ruff.lint.per-file-ignores]
 # Alembic revisions are generated; leave their import style alone.
 "alembic/versions/*" = ["E501", "I001"]
+# Folders always allowed (standard section 9, human decision).
+"tests/**" = ["TID251"]
+"alembic/**" = ["TID251"]
+"scripts/**" = ["TID251", "T20"]
+# Layers where the banned imports belong.
+"app_base/modules/*/infra/**" = ["TID251"]
+"app_base/modules/*/presentation/**" = ["TID251"]
+"app_base/modules/notification/presentation.py" = ["TID251"]
+"app_base/core/**" = ["TID251"]
+"app_base/main.py" = ["TID251"]
+# CLI helpers print on purpose (human, 2026-12-02): allowed permanently, not baseline.
+"app_base/tools/**" = ["TID251", "T20"]
+"bruno/**" = ["T20"]
+"tools/**" = ["TID251"]
+# baseline (standard section 9) - remove the line when fixed
+"app_base/modules/payment/application/reconciliation.py" = ["TID251"]
+"app_base/modules/payment/application/return_contexts.py" = ["TID251"]
+"app_base/modules/payment/application/rewards_reservations.py" = ["TID251"]
+"app_base/modules/payment/application/services.py" = ["C901"]
+"app_base/modules/ride/application/breakdown_service.py" = ["TID251"]
+"app_base/modules/ride/application/comms_task_resolver.py" = ["TID251"]
+"app_base/modules/ride/application/driver_service.py" = ["C901"]
+"app_base/modules/ride/application/emergency_notifications.py" = ["TID251"]
+"app_base/modules/ride/application/matching_service.py" = ["TID251"]
+"app_base/modules/ride/application/summary_service.py" = ["TID251"]
+"app_base/modules/ride/application/support_context_resolver.py" = ["TID251"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
