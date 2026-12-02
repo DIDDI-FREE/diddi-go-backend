@@ -14,7 +14,9 @@ import jwt
 from jwt import PyJWKClient
 from jwt.exceptions import PyJWKClientConnectionError, PyJWKClientError
 
+from app_base.core.error_codes import ErrorCode
 from app_base.core.errors import ApiError
+from app_base.core.observability import log_event
 from app_base.core.service_scopes import canonicalize_scopes
 from app_base.core.settings import settings
 
@@ -140,8 +142,23 @@ async def fetch_identity_profile(token: str) -> dict | None:
     headers = {"Authorization": f"Bearer {token}"}
     if settings.identity_service_key:
         headers["X-Service-Key"] = settings.identity_service_key
-    async with httpx.AsyncClient(timeout=5) as client:
-        response = await client.get(profile_url, headers=headers)
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            response = await client.get(profile_url, headers=headers)
+    except httpx.HTTPError as exc:
+        # DiddiFreeID slow or unreachable (ConnectTimeout, ReadTimeout, connection refused...).
+        # Answer a clear 503 the app can retry, never an unhandled 500 (ticket 208).
+        host = httpx.URL(profile_url).host
+        log_event(
+            "identity.profile.unavailable", level="warning", upstream="diddifreeid",
+            host=host, error_type=type(exc).__name__,
+        )
+        raise ApiError(
+            503,
+            ErrorCode.IDENTITY_UNAVAILABLE,
+            "DiddiFreeID ne repond pas pour le moment. Reessayez dans quelques secondes.",
+            {"upstream": "diddifreeid", "reason": type(exc).__name__},
+        ) from exc
     if response.status_code == 404:
         return None
     if response.status_code >= 400:
