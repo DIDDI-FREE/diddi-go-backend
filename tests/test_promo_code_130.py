@@ -17,16 +17,22 @@ pytestmark = pytest.mark.unit
 
 
 class FakeRewards:
-    def __init__(self, answer=None, error: ApiError | None = None) -> None:
+    def __init__(self, answer=None, error: ApiError | None = None, referral=None) -> None:
         self.answer = answer or {"status": "accepted", "reason": None, "offer_id": str(uuid4()), "duplicate": False}
+        self.referral = referral or dict(UNKNOWN)
         self.error = error
         self.calls: list[dict] = []
+        self.referral_calls: list[dict] = []
 
     async def apply_promo_code(self, **kwargs):
         self.calls.append(kwargs)
         if self.error:
             raise self.error
         return self.answer
+
+    async def apply_referral_code(self, **kwargs):
+        self.referral_calls.append(kwargs)
+        return self.referral
 
 
 @pytest.fixture(autouse=True)
@@ -71,7 +77,47 @@ async def test_refused_code_keeps_the_reason() -> None:
     result = await RewardsOffersService(rewards).apply_promo_code(
         uuid4(), code="X", idempotency_key="k", request_id="r"
     )
-    assert result == {"status": "refused", "reason": "budget_exhausted", "offer_id": None, "duplicate": False}
+    assert result == {
+        "status": "refused", "reason": "budget_exhausted", "offer_id": None, "duplicate": False,
+        "code_type": "promo_code",
+    }
+    assert rewards.referral_calls == []
+
+
+UNKNOWN = {"status": "refused", "reason": "code_unknown", "offer_id": None, "duplicate": False}
+
+
+@pytest.mark.asyncio
+async def test_unknown_promo_code_is_tried_as_a_referral_code() -> None:
+    offer = str(uuid4())
+    accepted = {"status": "accepted", "reason": None, "offer_id": offer, "duplicate": False}
+    rewards = FakeRewards(UNKNOWN, referral=accepted)
+    user = uuid4()
+    result = await RewardsOffersService(rewards).apply_promo_code(
+        user, code=" ab12cd34 ", idempotency_key="app-key-2", request_id="r"
+    )
+    assert result == {**accepted, "code_type": "referral"}
+    assert rewards.referral_calls[0]["code"] == "ab12cd34"
+    assert rewards.referral_calls[0]["idempotency_key"] == f"diddigo:user:{user}:referral-code:app-key-2"
+
+
+@pytest.mark.asyncio
+async def test_own_referral_code_is_refused_as_own_code() -> None:
+    rewards = FakeRewards(UNKNOWN, referral={**UNKNOWN, "reason": "own_code"})
+    result = await RewardsOffersService(rewards).apply_promo_code(
+        uuid4(), code="MINE", idempotency_key="k", request_id="r"
+    )
+    assert result["reason"] == "own_code" and result["code_type"] == "referral"
+
+
+@pytest.mark.asyncio
+async def test_code_unknown_everywhere_has_no_type() -> None:
+    rewards = FakeRewards(UNKNOWN)
+    result = await RewardsOffersService(rewards).apply_promo_code(
+        uuid4(), code="NOPE", idempotency_key="k", request_id="r"
+    )
+    assert result == {**UNKNOWN, "code_type": None}
+    assert len(rewards.referral_calls) == 1
 
 
 @pytest.mark.asyncio
