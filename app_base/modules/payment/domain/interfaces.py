@@ -79,6 +79,7 @@ class PaymentRepository(Protocol):
         status: object,
         provider_status: str,
         next_action: dict[str, Any] | None,
+        business_reference: str | None = None,
     ) -> Transaction: ...
 
     async def list_stale_transactions(
