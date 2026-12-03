@@ -10663,7 +10663,7 @@ paths:
                 type: object
                 title: Response Health Health Get
       x-contract:
-        source: app.openapi() ; opération health_health_get
+        source: app_base/main.py:108
         purpose: Health
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -10684,7 +10684,7 @@ paths:
             application/json:
               schema: {}
       x-contract:
-        source: app.openapi() ; opération readiness_ready_get
+        source: app_base/main.py:113
         purpose: Readiness
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
