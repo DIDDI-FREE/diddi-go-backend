@@ -27,7 +27,7 @@ class FakeRepository:
         self.dead_letters: list[tuple[str, str]] = []
         self.refreshes = 0
 
-    async def enqueue(self, user_id, *, operational_status, actions, request_id):
+    async def enqueue(self, user_id, *, operational_status, actions, request_id=None):
         if self.events and self.events[-1].operational_status == operational_status:
             return None
         version = len(self.events) + 1

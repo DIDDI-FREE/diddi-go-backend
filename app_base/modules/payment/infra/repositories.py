@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app_base.core.money import xof
+from app_base.core.observability.async_context import CONTEXT_KEY, capture_context
 from app_base.modules.payment.domain.entities import (
     KEEP,
     PENDING_PAYMENT_STATUSES,
@@ -319,7 +320,9 @@ class SqlAlchemyPaymentRepository:
                 event_id=event_id,
                 event_type=event_type,
                 ride_id=ride_id,
-                payload=payload,
+                # P5: ids of the request that queued the fact, under `_ctx` (standard 10.5).
+                # Removed by the Rewards client before sending.
+                payload=_with_context(payload),
                 status="pending",
                 attempts=0,
                 next_attempt_at=now,
@@ -1102,3 +1105,8 @@ class SqlAlchemyPaymentRepository:
             released_at=row.released_at,
             updated_at=row.updated_at,
         )
+
+
+def _with_context(payload: dict) -> dict:
+    carrier = capture_context()
+    return {**payload, CONTEXT_KEY: carrier} if carrier else payload

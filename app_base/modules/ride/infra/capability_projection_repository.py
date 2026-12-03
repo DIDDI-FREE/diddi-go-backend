@@ -9,6 +9,7 @@ from sqlalchemy import func, select, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app_base.core.observability.context import get_request_id
 from app_base.modules.ride.domain.capability_projection import (
     DriverCapabilityProjectionEvent,
     DriverProjectionCandidate,
@@ -31,8 +32,11 @@ class SqlAlchemyDriverCapabilityProjectionRepository:
         *,
         operational_status: str,
         actions: list[str],
-        request_id: str | None,
+        request_id: str | None = None,
     ) -> DriverCapabilityProjectionEvent | None:
+        # P5: the id of the request that queued the change, captured here (infra), not in
+        # application code (standard 10.4). Sent again with the change to DiddiFreeID.
+        request_id = request_id if request_id is not None else get_request_id()
         await self._session.execute(
             insert(DriverCapabilityProjectionStateModel)
             .values(user_id=user_id, projection_version=0, desired_actions=[])

@@ -8,9 +8,8 @@ from datetime import UTC, datetime, timedelta
 
 from app_base.core.database import async_session_factory
 from app_base.core.metrics import set_value
-from app_base.core.observability import log_event
+from app_base.core.observability import log_event, worker_iteration
 from app_base.core.settings import settings
-from app_base.core.telemetry import worker_iteration
 from app_base.modules.ride.application.capability_projection import (
     DriverCapabilityProjectionDispatcher,
 )

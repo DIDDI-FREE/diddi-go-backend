@@ -15,6 +15,7 @@ from app_base.core.deps import (
     session_dep,
 )
 from app_base.core.observability import log_event
+from app_base.core.observability.context import REQUEST_ID_HEADER_PATTERN
 from app_base.core.s2s_command_store import S2SCommandStore
 from app_base.core.service_scopes import DRIVERS_WRITE
 from app_base.modules.audit.domain.entities import BackofficeAuditEvent
@@ -35,7 +36,7 @@ require_drivers_write = require_backoffice_service_token(required_scope=DRIVERS_
 async def provision_driver_profile(
     payload: DriverProvisionRequest,
     request: Request,
-    request_id: UUID = Header(alias="X-Request-ID"),
+    request_id: str = Header(alias="X-Request-ID", pattern=REQUEST_ID_HEADER_PATTERN),
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
     claims: dict = Depends(require_drivers_write),
     actor: User = Depends(require_s2s_admin_actor),
@@ -101,7 +102,7 @@ async def update_driver_profile_photo(
     driver_id: UUID,
     payload: DriverProfilePhotoUpdateRequest,
     request: Request,
-    request_id: UUID = Header(alias="X-Request-ID"),
+    request_id: str = Header(alias="X-Request-ID", pattern=REQUEST_ID_HEADER_PATTERN),
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=160),
     claims: dict = Depends(require_drivers_write),
     actor: User = Depends(require_s2s_admin_actor),

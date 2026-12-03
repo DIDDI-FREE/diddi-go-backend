@@ -414,3 +414,12 @@ def driver(online_driver) -> dict[str, str]:
     """An onboarded driver in the matching pool — rides created in a test are
     offered to them."""
     return online_driver
+
+
+@pytest.fixture
+def caplog(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    """`caplog.text` shows the JSON line, as written in production (ticket 179)."""
+    from app_base.core.observability.logging import JsonFormatter
+
+    caplog.handler.setFormatter(JsonFormatter({"service.name": "diddigo"}))
+    return caplog

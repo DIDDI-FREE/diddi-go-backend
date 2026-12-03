@@ -13,7 +13,7 @@ import pytest
 from fastapi import FastAPI
 
 from app_base.core.deps import payment_service
-from app_base.core.request_logging import RequestLoggingMiddleware
+from app_base.core.observability.request_logging import install_request_middleware
 from app_base.modules.payment.presentation.router import internal_router
 
 pytestmark = pytest.mark.unit
@@ -29,8 +29,8 @@ class StubPaymentService:
 
 def make_app(status: str) -> FastAPI:
     app = FastAPI()
-    app.add_middleware(RequestLoggingMiddleware)
     app.include_router(internal_router)
+    install_request_middleware(app)
     app.dependency_overrides[payment_service] = lambda: StubPaymentService(status)
     return app
 

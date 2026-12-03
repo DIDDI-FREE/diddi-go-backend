@@ -11,6 +11,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 
 from app_base.core.errors import ApiError, api_error_handler, request_validation_error_handler
+from app_base.core.observability.context import bind_request_id, reset_request_id
+from app_base.core.observability.request_logging import install_request_middleware
 from app_base.core.settings import settings
 from app_base.modules.payment.application.wallet_service import DriverWalletService
 from app_base.modules.payment.presentation.schemas import DriverWithdrawalRequest
@@ -25,7 +27,6 @@ def test_withdrawal_validation_identifies_fields_without_logging_values(caplog):
 
     @app.middleware("http")
     async def context(request: Request, call_next):
-        request.state.request_id = "qa-withdrawal-1"
         request.state.current_user = SimpleNamespace(id="qa-user")
         return await call_next(request)
 
@@ -40,12 +41,19 @@ def test_withdrawal_validation_identifies_fields_without_logging_values(caplog):
         "verification_code": "987654-private-otp", "secret-extra-field": "private-extra-value",
     }
     with caplog.at_level(logging.WARNING):
-        response = TestClient(app).post("/v1/drivers/me/wallet/withdrawals", json=payload)
+        install_request_middleware(app)
+        response = TestClient(app).post(
+            "/v1/drivers/me/wallet/withdrawals", json=payload, headers={"X-Request-ID": "qa-withdrawal-1"}
+        )
     assert response.status_code == 422
     assert not called
     assert response.json()["error"]["request_id"] == "qa-withdrawal-1"
     assert response.headers["X-Request-ID"] == "qa-withdrawal-1"
-    event = next(json.loads(r.message) for r in caplog.records if "withdrawal.request.validation_failed" in r.message)
+    event = next(
+        json.loads(caplog.handler.format(r))
+        for r in caplog.records
+        if r.getMessage() == "withdrawal.request.validation_failed"
+    )
     assert event["attributes"]["user_id"] == "qa-user"
     assert event["request_id"] == "qa-withdrawal-1"
     assert {"loc": ["body", "verification_id"], "type": "missing"} in event["attributes"]["violations"]
@@ -74,9 +82,13 @@ async def test_custom_validation_message_and_context_are_not_logged(caplog):
 async def test_business_rejection_logs_code_not_otp_or_phone(caplog):
     request = Request({"type": "http", "method": "POST", "path": "/v1/drivers/me/wallet/withdrawals",
                        "headers": [], "query_string": b""})
-    request.state.request_id = "qa-business-1"
-    with caplog.at_level(logging.WARNING):
-        await api_error_handler(request, ApiError(409, "QUOTE_EXPIRED", "private message", {"otp": "987654"}))
+    token = bind_request_id("qa-business-1")
+    try:
+        with caplog.at_level(logging.WARNING):
+            await api_error_handler(request, ApiError(409, "QUOTE_EXPIRED", "private message", {"otp": "987654"}))
+    finally:
+        reset_request_id(token)
+    assert '"request_id":"qa-business-1"' in caplog.text
     assert '"error_code":"QUOTE_EXPIRED"' in caplog.text
     assert "private message" not in caplog.text
     assert "987654" not in caplog.text

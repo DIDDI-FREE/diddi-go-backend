@@ -65,4 +65,4 @@ PY
 
 python -c "import app_base"
 python -m alembic -c /app/alembic.ini upgrade head
-exec uvicorn app_base.main:app --host 0.0.0.0 --port 8000
+exec uvicorn app_base.main:app --host 0.0.0.0 --port 8000 --no-access-log

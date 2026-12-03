@@ -12,6 +12,7 @@ import httpx
 
 from app_base.core.error_codes import ErrorCode
 from app_base.core.errors import ApiError
+from app_base.core.observability.async_context import pop_context, processing_context
 from app_base.core.settings import settings
 
 
@@ -230,13 +231,20 @@ class DiddiRewardsClient:
         )
 
     async def report_fact(self, *, fact: dict[str, Any], request_id: str) -> dict[str, Any]:
-        """Facts protocol v1 (Rewards contract 069): `Idempotency-Key` must equal `fact_id`."""
-        return await self._post(
-            "/internal/v1/rewards/integrations/diddigo/facts",
-            fact,
-            request_id=request_id,
-            idempotency_key=str(fact["fact_id"]),
-        )
+        """Facts protocol v1 (Rewards contract 069): `Idempotency-Key` must equal `fact_id`.
+
+        P5 (standard 10.5): the stored fact may carry the ids of the request that queued it
+        under `_ctx`. They are removed here, so `_ctx` never reaches Rewards, and restored around
+        the call, so X-Request-ID / traceparent are the original request's.
+        """
+        clean, carrier = pop_context(fact)
+        with processing_context(carrier):
+            return await self._post(
+                "/internal/v1/rewards/integrations/diddigo/facts",
+                clean,
+                request_id=request_id,
+                idempotency_key=str(clean["fact_id"]),
+            )
 
     async def pending_actions(self, *, request_id: str) -> dict[str, Any]:
         """Actions Rewards still waits for (wallet credits not confirmed yet)."""
@@ -298,7 +306,8 @@ class DiddiRewardsClient:
         if not self.configured:
             raise ApiError(503, ErrorCode.PAYMENT_CONFIGURATION_MISSING, "DiddiRewards n'est pas configure.")
         headers = await self._headers()
-        headers["X-Request-ID"] = request_id
+        # `request_id` from callers is often a business id (ride id, event id): it is not sent
+        # as X-Request-ID any more; the httpx hook adds the bound request id (ticket 179).
         if payload is not None:
             headers["Content-Type"] = "application/json"
         if idempotency_key:

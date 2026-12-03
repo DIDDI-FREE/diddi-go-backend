@@ -36,7 +36,7 @@ class BackofficeAuditEventModel(Base):
     action: Mapped[str] = mapped_column(String(120), nullable=False)
     target_type: Mapped[str] = mapped_column(String(80), nullable=False)
     target_id: Mapped[UUID] = mapped_column(_PG_UUID, nullable=False)
-    request_id: Mapped[UUID] = mapped_column(_PG_UUID, nullable=False)
+    request_id: Mapped[str] = mapped_column(String(128), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
     outcome: Mapped[str] = mapped_column(String(40), nullable=False)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)

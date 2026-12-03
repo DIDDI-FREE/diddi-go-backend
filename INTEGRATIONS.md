@@ -132,6 +132,11 @@ No Redis Stream or pub/sub consumer exists in `app_base/` (no `xadd`, no `xread*
 - DiddiPay webhook: HMAC-SHA256 of the raw body with `DIDDIPAY_CALLBACK_SECRET`.
 - Metrics: bearer equal to `METRICS_BEARER_TOKEN` (alias `OBSERVABILITY_METRICS_TOKEN`).
 
+**Correlation headers (standard section 10, ticket 179).**
+- Accepted on every route: `X-Request-ID` matching `[A-Za-z0-9._-]{1,128}` (else replaced by a new UUID), `X-Correlation-ID` only when `X-Request-ID` is absent, W3C `traceparent`. Returned: `X-Request-ID` on every response, error and crash 500 included.
+- Backoffice S2S routes that require `X-Request-ID` (`/internal/v1/drivers/*`, `/internal/v1/admin/partners/*`, `/internal/v1/admin/dispatch/*`) accept the same format (was UUID only; a UUID still works). It is stored in `audit.backoffice_events.request_id` (text since migration `f6a7b8c9d0e1`).
+- Sent on every outgoing `httpx` call (DiddiFreeID profile and capabilities, DiddiPay, DiddiRewards, DiddiFiles, DiddiMap, emergency notifications, Loki, FCM, SMS provider): `X-Request-ID` = the current request id, or the worker run id; `traceparent` when tracing is on. A business id (ride id, event id) is never sent as `X-Request-ID`; it stays in the body or the `Idempotency-Key`. Exception: the DiddiFreeID JWKS key fetch uses `PyJWKClient` (urllib, not httpx) and sends no `X-Request-ID`.
+
 ## 4. If you change X, tell Y
 | If you change... | These repos must know | How they are affected |
 |---|---|---|
