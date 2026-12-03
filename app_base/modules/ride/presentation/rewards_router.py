@@ -82,10 +82,13 @@ async def apply_promo_code(
     current_user: UserModel = Depends(get_current_active_user),
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=8, max_length=100),
 ) -> dict:
-    """A public promo code typed by the customer (e.g. NOEL2026), any case (ticket 130).
+    """The one "Enter a code" field (ticket 130): a promo code (e.g. NOEL2026) or a referral code,
+    any case. The server finds which one it is.
 
     200 with `accepted` (the offer then applies by itself at the next estimate), or `refused` and a
-    reason: `code_unknown`, `expired`, `not_eligible`, `already_used`, `budget_exhausted`.
+    reason: `code_unknown`, `own_code` (the customer's own referral code), `expired`,
+    `not_eligible`, `already_used`, `budget_exhausted`. `code_type`: `promo_code`, `referral`, or
+    `null` when no code matches. `duplicate: true`: the customer already had this offer.
     On 503 `REWARDS_UNAVAILABLE`, send the same request again with the same `Idempotency-Key`.
     """
     return await service.apply_promo_code(

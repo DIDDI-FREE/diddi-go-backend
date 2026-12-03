@@ -48,18 +48,19 @@ class RewardsOffersService:
                 consumer_id=user_id, code=code.strip(), idempotency_key=key, request_id=request_id
             ),
         )
-        return {
-            "status": answer.get("status"),
-            "reason": answer.get("reason"),
-            "offer_id": answer.get("offer_id"),
-            "duplicate": bool(answer.get("duplicate", False)),
-        }
+        return _code_answer(answer)
 
     async def apply_promo_code(
         self, user_id: UUID, *, code: str, idempotency_key: str, request_id: str
     ) -> dict[str, Any]:
-        """A public promo code (ticket 130). Once accepted, it is a normal offer of the customer:
-        it shows in "my offers" and applies by itself at the next estimate."""
+        """The one "Enter a code" field (ticket 130, product decision 2026-12-02 point 12).
+
+        The code is tried as a public promo code (e.g. NOEL2026) first. If Rewards knows no
+        campaign with it (`code_unknown`), it is tried as a referral code, so `own_code` can come
+        back. `code_type` says which one answered: `promo_code`, `referral`, or `null` when
+        neither knows the code. An accepted code is a normal offer of the customer: it shows in
+        "my offers" and applies by itself at the next estimate.
+        """
         key = f"diddigo:user:{user_id}:promo-code:{idempotency_key}"[:180]
         answer = await self._call(
             "promo_code.apply",
@@ -68,12 +69,13 @@ class RewardsOffersService:
                 consumer_id=user_id, code=code.strip(), idempotency_key=key, request_id=request_id
             ),
         )
-        return {
-            "status": answer.get("status"),
-            "reason": answer.get("reason"),
-            "offer_id": answer.get("offer_id"),
-            "duplicate": bool(answer.get("duplicate", False)),
-        }
+        if answer.get("status") != "refused" or answer.get("reason") != "code_unknown":
+            return {**_code_answer(answer), "code_type": "promo_code"}
+        referral = await self.apply_referral_code(
+            user_id, code=code, idempotency_key=idempotency_key, request_id=request_id
+        )
+        unknown = referral["status"] == "refused" and referral["reason"] == "code_unknown"
+        return {**referral, "code_type": None if unknown else "referral"}
 
     async def my_referral(self, user_id: UUID, *, request_id: str) -> dict[str, Any]:
         return await self._call(
@@ -111,3 +113,14 @@ class RewardsOffersService:
             )
             raise ApiError(503, "REWARDS_UNAVAILABLE", UNAVAILABLE_MESSAGE) from exc
         return answer if isinstance(answer, dict) else {}
+
+
+def _code_answer(answer: dict[str, Any]) -> dict[str, Any]:
+    """Rewards' answer to a typed code, relayed as is: `duplicate: true` = the customer already had
+    this offer."""
+    return {
+        "status": answer.get("status"),
+        "reason": answer.get("reason"),
+        "offer_id": answer.get("offer_id"),
+        "duplicate": bool(answer.get("duplicate", False)),
+    }

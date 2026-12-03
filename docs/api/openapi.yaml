@@ -869,12 +869,18 @@ paths:
       tags:
       - me-offers
       summary: Apply Promo Code
-      description: 'A public promo code typed by the customer (e.g. NOEL2026), any case (ticket 130).
+      description: 'The one "Enter a code" field (ticket 130): a promo code (e.g. NOEL2026) or a referral code,
+
+        any case. The server finds which one it is.
 
 
         200 with `accepted` (the offer then applies by itself at the next estimate), or `refused` and a
 
-        reason: `code_unknown`, `expired`, `not_eligible`, `already_used`, `budget_exhausted`.
+        reason: `code_unknown`, `own_code` (the customer''s own referral code), `expired`,
+
+        `not_eligible`, `already_used`, `budget_exhausted`. `code_type`: `promo_code`, `referral`, or
+
+        `null` when no code matches. `duplicate: true`: the customer already had this offer.
 
         On 503 `REWARDS_UNAVAILABLE`, send the same request again with the same `Idempotency-Key`.'
       operationId: apply_promo_code_v1_me_promo_code_post
@@ -10657,7 +10663,7 @@ paths:
                 type: object
                 title: Response Health Health Get
       x-contract:
-        source: app_base/main.py:108
+        source: app.openapi() ; opération health_health_get
         purpose: Health
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -10678,7 +10684,7 @@ paths:
             application/json:
               schema: {}
       x-contract:
-        source: app_base/main.py:113
+        source: app.openapi() ; opération readiness_ready_get
         purpose: Readiness
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
