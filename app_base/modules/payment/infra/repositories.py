@@ -253,11 +253,14 @@ class SqlAlchemyPaymentRepository:
         status: object,
         provider_status: str,
         next_action: dict[str, Any] | None,
+        business_reference: str | None = None,
     ) -> Transaction:
         row = await self._session.get(orm.TransactionModel, transaction_id)
         if row is None:
             raise LookupError(f"No transaction with id={transaction_id}")
         row.payment_intent_id = payment_intent_id
+        if business_reference is not None:  # cleared by a switch to cash (ticket 229)
+            row.business_reference = business_reference
         row.idempotency_key = idempotency_key
         row.method = method.value if isinstance(method, PaymentMethod) else str(method)
         row.status = status.value if isinstance(status, PaymentStatus) else str(status)

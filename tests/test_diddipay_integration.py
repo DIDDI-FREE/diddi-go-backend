@@ -128,9 +128,12 @@ class FakePaymentRepo:
         status,
         provider_status,
         next_action,
+        business_reference=None,
     ):
         assert self.payment.id == transaction_id
         self.payment.payment_intent_id = payment_intent_id
+        if business_reference is not None:
+            self.payment.business_reference = business_reference
         self.payment.idempotency_key = idempotency_key
         self.payment.method = method
         self.payment.status = status

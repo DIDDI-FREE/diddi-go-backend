@@ -14,6 +14,7 @@ from app_base.core.errors import ApiError
 from app_base.core.money import xof, xof_down, xof_int
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
+from app_base.modules.payment.application.phone import e164_phone
 from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore
 from app_base.modules.payment.domain.entities import (
     DriverLedgerEntry,
@@ -189,6 +190,8 @@ class DriverWalletService:
         customer_phone = (customer_phone or "").strip() or None
         if customer_phone is not None and customer_phone.startswith("+000"):
             customer_phone = None  # placeholder phone of an account without one (shadow user)
+        if customer_phone is not None:
+            customer_phone = e164_phone(customer_phone)  # DiddiPay requires E.164 (ticket 229)
         if customer_phone is None and network not in {"orange", "mtn", "moov"}:
             raise ApiError(
                 422,

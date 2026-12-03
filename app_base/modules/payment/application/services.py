@@ -20,6 +20,7 @@ from app_base.core.errors import ApiError
 from app_base.core.money import xof, xof_int
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
+from app_base.modules.payment.application.phone import e164_phone
 from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore
 from app_base.modules.payment.domain.entities import (
     KEEP,
@@ -110,12 +111,13 @@ def _require_mobile_money_phone(customer_phone: str | None, network: str | None)
 
     The `+000...` placeholder of an account without a phone counts as none. Without a number:
     None for orange / mtn / moov (the customer types it on PawaPay's page), 422 for the others.
+    A number is sent in E.164 (`e164_phone`).
     """
     phone = (customer_phone or "").strip()
     if phone.startswith("+000"):
         phone = ""
     if phone:
-        return phone
+        return e164_phone(phone)
     if network in NETWORKS_WITH_PAGE_PHONE_ENTRY:
         return None
     raise ApiError(
@@ -510,6 +512,16 @@ class PaymentService:
                 raise ApiError(409, ErrorCode.PAYMENT_OPERATION_CONFLICT, "Montant ou devise DiddiPay incoherent.")
             if data.get("business_reference") != payment.business_reference:
                 raise ApiError(409, ErrorCode.PAYMENT_OPERATION_CONFLICT, "Reference metier DiddiPay incoherente.")
+            if payment.status is PaymentStatus.SUCCEEDED and status in {PaymentStatus.FAILED, PaymentStatus.CANCELLED}:
+                # Out of order: a paid ride is never turned back to failed (ticket 229).
+                log_event(
+                    "payment.webhook.stale_status_ignored",
+                    level="warning",
+                    event_id=event_id,
+                    payment_intent_id=intent_id,
+                    status=status.value,
+                )
+                return {"status": "ignored", "payment_intent_id": str(intent_id), "reference_type": "ride"}
 
             await self._apply_transaction_status(
                 payment,
@@ -525,6 +537,13 @@ class PaymentService:
                 status=status.value,
             )
             return {"status": "processed", "payment_intent_id": str(intent_id), "reference_type": "ride"}
+
+        business_reference = str(data.get("business_reference") or "")
+        if business_reference.startswith("diddigo:ride:"):
+            # An older intent of the ride: replaced by a retry or by cash (ticket 229).
+            return await self._apply_superseded_ride_intent(
+                event_id=event_id, intent_id=intent_id, status=status, data=data
+            )
 
         topup = await self.payment_repo.find_topup_by_payment_intent_id(intent_id)
         if topup is None:
@@ -548,6 +567,80 @@ class PaymentService:
             status=status.value,
         )
         return {"status": "processed", "payment_intent_id": str(intent_id), "reference_type": "driver_topup"}
+
+    async def _apply_superseded_ride_intent(
+        self, *, event_id: str, intent_id: UUID, status: PaymentStatus, data: dict
+    ) -> dict:
+        """An event for a ride intent that is no longer the ride's current one (ticket 229).
+
+        A retry after a failure, or the switch to cash, replaces the intent, but the customer may
+        still pay on the old page: DiddiPay then sends `payment.succeeded` for the old intent.
+        That money is real and is never ignored:
+        - the ride is not paid yet: the old intent becomes the ride's payment again, paid;
+        - the ride is already paid (other intent or cash): the customer paid twice. Logged as an
+          error `payment.late_success.needs_refund` for a refund through DiddiPay; the event stays
+          stored in `payment.webhook_events`.
+        Any other status of an old intent changes nothing.
+        """
+        reference = str(data.get("business_reference"))
+        try:
+            ride_id = UUID(reference.removeprefix("diddigo:ride:"))
+        except ValueError as exc:
+            raise ApiError(404, ErrorCode.PAYMENT_INTENT_NOT_FOUND, "Paiement DiddiGo introuvable.") from exc
+        payment = await self.payment_repo.find_by_ride_id(ride_id)
+        if status is not PaymentStatus.SUCCEEDED:
+            log_event(
+                "payment.webhook.superseded_intent_ignored",
+                event_id=event_id,
+                ride_id=ride_id,
+                payment_intent_id=intent_id,
+                status=status.value,
+            )
+            return {"status": "ignored", "payment_intent_id": str(intent_id), "reference_type": "ride"}
+        if payment is None:
+            raise ApiError(404, ErrorCode.PAYMENT_INTENT_NOT_FOUND, "Paiement DiddiGo introuvable.")
+        if xof_int(data.get("amount") or -1) != xof_int(payment.amount) or data.get("currency") != payment.currency:
+            raise ApiError(409, ErrorCode.PAYMENT_OPERATION_CONFLICT, "Montant ou devise DiddiPay incoherent.")
+        if payment.status in {PaymentStatus.SUCCEEDED, PaymentStatus.COLLECTED}:
+            log_event(
+                "payment.late_success.needs_refund",
+                level="error",
+                event_id=event_id,
+                ride_id=ride_id,
+                payment_id=payment.id,
+                payment_intent_id=intent_id,
+                current_payment_intent_id=payment.payment_intent_id,
+                current_method=payment.method.value,
+                amount=xof_int(payment.amount),
+            )
+            return {"status": "needs_refund", "payment_intent_id": str(intent_id), "reference_type": "ride"}
+        previous_intent_id = payment.payment_intent_id
+        payment = await self.payment_repo.replace_external_intent(
+            payment.id,
+            payment_intent_id=intent_id,
+            idempotency_key=str(data.get("idempotency_key") or f"diddigo:ride:{ride_id}:late:{intent_id}"),
+            method=payment.method if payment.method is not PaymentMethod.CASH else PaymentMethod.MOBILE_MONEY,
+            status=PaymentStatus.PROCESSING,
+            provider_status=str(data.get("status") or ""),
+            next_action=None,
+            business_reference=reference,
+        )
+        await self._apply_transaction_status(
+            payment,
+            status=PaymentStatus.SUCCEEDED,
+            provider_status=str(data.get("status") or ""),
+            paid_at=datetime.now(UTC),
+        )
+        log_event(
+            "payment.late_success.adopted",
+            level="warning",
+            event_id=event_id,
+            ride_id=ride_id,
+            payment_id=payment.id,
+            payment_intent_id=intent_id,
+            previous_payment_intent_id=previous_intent_id,
+        )
+        return {"status": "processed", "payment_intent_id": str(intent_id), "reference_type": "ride"}
 
     async def _apply_refund_event(self, *, event_id: str, event_type: str, data: dict, intent_id: UUID | None) -> dict:
         """Apply a `diddipay.refund.*` event to the ride (tickets 115 and 125).
