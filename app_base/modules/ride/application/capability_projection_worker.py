@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from app_base.core.database import async_session_factory
 from app_base.core.metrics import set_value
-from app_base.core.observability import log_event, worker_iteration
+from app_base.core.observability import execution_context, log_event, worker_iteration
 from app_base.core.settings import settings
 from app_base.modules.ride.application.capability_projection import (
     DriverCapabilityProjectionDispatcher,
@@ -64,7 +64,9 @@ async def capability_projection_loop(
 
             now = datetime.now(UTC)
             if now >= next_reconciliation:
-                await _reconcile(client, locations)
+                # P5: its own execution id, on its log lines and on the changes it queues.
+                with execution_context("capability-reconciliation"):
+                    await _reconcile(client, locations)
                 next_reconciliation = now + timedelta(
                     seconds=settings.capability_projection_reconciliation_interval_seconds,
                 )
