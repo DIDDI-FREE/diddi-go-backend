@@ -427,7 +427,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 ## Inventaire HTTP
 
 <!-- generated:http-inventory:start -->
-149 chemins ; 163 opérations HTTP.
+150 chemins ; 164 opérations HTTP.
 
 | Méthode | Chemin | Opération | Réponses documentées |
 |---|---|---|---|
@@ -544,6 +544,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 | GET | `/v1/drivers/{driver_id}/kyc` | Get Driver Kyc Detail | 200, 422 |
 | POST | `/v1/drivers/{driver_id}/kyc/approve` | Approve Driver Kyc | 200, 422 |
 | POST | `/v1/drivers/{driver_id}/kyc/reject` | Reject Driver Kyc | 200, 422 |
+| GET | `/v1/estimate` | Fissa Estimate | 200, 422 |
 | GET | `/v1/me/capabilities` | Get My Capabilities | 200 |
 | GET | `/v1/me/emergency-contact` | Get My Emergency Contact | 200 |
 | PUT | `/v1/me/emergency-contact` | Upsert My Emergency Contact | 200, 422 |

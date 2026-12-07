@@ -238,6 +238,14 @@ class Settings(BaseSettings):
     # environment update and redeploy; there is deliberately no hot reload.
     diddigo_commission_rate: float = Field(default=0.18, ge=0, le=1)
     ride_quote_ttl_seconds: int = Field(default=900, ge=60, le=3600)
+
+    # FISSA (DGTTC price comparison, ticket 281): read-only `GET /v1/estimate` with its own Bearer token.
+    # Off by default. Only SHA-256 hashes of the token are configured, never the token itself.
+    # Two comma-separated hashes allowed so the token can be rotated without a gap.
+    fissa_enabled: bool = False
+    fissa_token_sha256: str = ""
+    fissa_rate_limit_rps: int = Field(default=10, ge=1, le=1000)
+    fissa_nearby_radius_km: float = Field(default=5.0, gt=0, le=50)
     driver_arrival_max_distance_meters: int = Field(default=50, ge=5, le=1000)
     pre_ride_wait_free_seconds: int = Field(default=180, ge=0, le=3600)
     pre_ride_wait_price_per_minute_xof: int = Field(default=100, ge=0)
