@@ -42,6 +42,7 @@ from app_base.modules.ride.presentation.dispatch_admin_router import router as d
 from app_base.modules.ride.presentation.driver_internal_router import router as driver_internal_router
 from app_base.modules.ride.presentation.driver_router import admin_vehicle_router
 from app_base.modules.ride.presentation.driver_router import router as driver_router
+from app_base.modules.ride.presentation.fissa_router import router as fissa_router
 from app_base.modules.ride.presentation.kyc_internal_router import router as kyc_internal_router
 from app_base.modules.ride.presentation.rewards_router import driver_bonuses_router
 from app_base.modules.ride.presentation.rewards_router import router as me_offers_router
@@ -82,6 +83,7 @@ app.include_router(me_offers_router, prefix="/v1")
 app.include_router(driver_bonuses_router, prefix="/v1")
 app.include_router(pro_router, prefix="/v1")
 app.include_router(places_router, prefix="/v1")
+app.include_router(fissa_router, prefix="/v1")
 app.include_router(ride_router, prefix="/v1")
 app.include_router(ride_summary_router)
 app.include_router(score_contract_router)

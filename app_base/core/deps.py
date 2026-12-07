@@ -57,6 +57,7 @@ from app_base.modules.ride.application.driver_provisioning_service import Driver
 from app_base.modules.ride.application.driver_service import KYC_DOCUMENT_TYPES, DriverService
 from app_base.modules.ride.application.emergency_contact_service import EmergencyContactService
 from app_base.modules.ride.application.emergency_notifications import EmergencyNotificationService
+from app_base.modules.ride.application.fissa_estimate import FissaEstimateService, SharedRouteEstimates
 from app_base.modules.ride.application.matching_service import MatchingService
 from app_base.modules.ride.application.nearby_drivers import NearbyDriversService
 from app_base.modules.ride.application.priority_service import DriverPriorityService, PriorityLedger
@@ -442,6 +443,26 @@ async def nearby_drivers_service(
     return NearbyDriversService(drivers, vehicles, rides, locations, eligibility)
 
 
+async def fissa_estimate_service(
+    ride_repo_dep: SqlAlchemyRideRepository = Depends(ride_repo),
+    pricing_rule_repo_dep: SqlAlchemyPricingRuleRepository = Depends(pricing_rule_repo),
+    maps: MapProvider = Depends(get_map_provider),
+    nearby: NearbyDriversService = Depends(nearby_drivers_service),
+) -> FissaEstimateService:
+    """FISSA price comparison (ticket 281). Read-only: only pricing rules and driver positions are read."""
+    return FissaEstimateService(
+        pricing=RideService(
+            ride_repo=ride_repo_dep,
+            routing=SharedRouteEstimates(maps),
+            pricing_rules=pricing_rule_repo_dep,
+        ),
+        nearby=nearby,
+        routing=maps,
+        ttl_seconds=settings.ride_quote_ttl_seconds,
+        nearby_radius_km=settings.fissa_nearby_radius_km,
+    )
+
+
 async def driver_provisioning_service(
     users: SqlAlchemyUserRepository = Depends(user_repo),
     drivers: DriverService = Depends(driver_service),
@@ -540,6 +561,7 @@ __all__ = [
     "device_service",
     "push_notification_service",
     "matching_service",
+    "fissa_estimate_service",
     "capability_projection_publisher",
     "user_repo",
     "otp_repo",

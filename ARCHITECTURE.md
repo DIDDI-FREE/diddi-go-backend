@@ -1,7 +1,7 @@
 # Architecture — diddi-go-backend
 
 > Inside view of this module. Read this before touching code.
-> Last checked against code: 2026-11-25 (branch feat/040-promotions-api, on fe2d04f + ticket 040 points 1, 3, 4). Anything not checked is marked "not verified".
+> Last checked against code: 2026-12-07 (branch feat/281-fissa-estimate-endpoint, on 4d5a885 + ticket 281; the rest of the file was last checked 2026-11-25). Anything not checked is marked "not verified".
 
 ## 1. Purpose
 DiddiGo is the ride-hailing (VTC) backend of DiddiFree. It owns quotes, rides, driver matching, driver KYC/vehicles, partners/fleets, the ride payment record and the driver wallet/ledger.
@@ -23,7 +23,7 @@ It does NOT own identity (DiddiFreeID), payment execution (DiddiPay), maps/routi
 | `app_base/main.py` | App creation, middleware, error handlers, all router mounts, `/health`, `/ready`, `/metrics`. |
 | `app_base/core/` | Settings, DB engine, Redis, auth dependencies, identity/JWT checks, errors, DI wiring (`deps.py`), lifespan, telemetry. |
 | `app_base/modules/auth/` | Local users ("shadow users"), OTP, local JWT session. |
-| `app_base/modules/ride/` | Quotes, rides, matching, drivers, vehicles, KYC, scoring, WebSocket, internal S2S routers, clients for DiddiMap / DiddiFiles / DiddiRewards / DiddiFreeID capabilities. |
+| `app_base/modules/ride/` | Quotes, rides, matching, drivers, vehicles, KYC, scoring, WebSocket, internal S2S routers, FISSA price route (`fissa_router.py`, `fissa_estimate.py`), clients for DiddiMap / DiddiFiles / DiddiRewards / DiddiFreeID capabilities. |
 | `app_base/modules/payment/` | Ride payment, DiddiPay client and webhook, driver wallet, top-ups, withdrawals, passenger debts, reconciliation, Rewards outbox. |
 | `app_base/modules/partner/` | Partners, fleets, members, vehicle assignment (public admin + internal S2S routers). |
 | `app_base/modules/notification/` | Device registration, FCM push, SMS providers. |
@@ -143,6 +143,7 @@ An agent must NOT edit these without `critical_approved: yes` in the ticket (see
 - **Offers and referral routes (`/v1/me/offers*`, `/v1/me/referral*`).** Pure relays to Rewards in `ride/application/rewards_offers.py` and `ride/presentation/rewards_router.py`; no local data. Any Rewards failure, or `DIDDI_REWARDS_ENABLED=false`, answers `503 REWARDS_UNAVAILABLE`. The referral `Idempotency-Key` is prefixed with the user id before it goes to Rewards.
 - **Every Rewards reservation ends by confirm or release (ticket 014).** `rewards_status` values: `quoted`, `reserved`, `confirmed`, `corrected`, `correction_deferred`, `released`, `release_deferred`, `confirmation_refused`, `release_refused`. A confirm Rewards refuses for good (400/404/409/410/422) is ended by a release with reason `confirmation_refused`: the passenger keeps the discount, nothing is consumed in Rewards. Other failures stay `reserved` / `release_deferred` and the `rewards-reservations` worker retries them. `release_refused` is a dead end that needs a human. Shared helpers: `ride/application/rewards_release.py`. Reserve sends no `expires_at`.
 - **Cash ride with a Rewards discount (ticket 039).** The driver collects the discounted amount. Settlement (`_record_ride_settlement` in `payment/application/services.py`) debits the full commission and credits the discount back with ledger type `rewards_discount`, once per ride. Mobile money rides credit the full driver share and need no such line. `WalletService.record_ride_settlement` is an unused older copy of the settlement: it does not have this credit.
+- **FISSA price comparison (ticket 281).** `GET /v1/estimate` (`ride/presentation/fissa_router.py`) is for the Ministry of Transport, not for users. Own static Bearer token (`core/operator_token_auth.py`: SHA-256 in `FISSA_TOKEN_SHA256`, kill switch `FISSA_ENABLED`, Redis counter `FISSA_RATE_LIMIT_RPS`). `ride/application/fissa_estimate.py` reuses `RideService.estimate_pricing` for the three ranges (vehicle category `standard`, comfort `standard` / `comfort` / `premium`) with ONE DiddiMap route call (`SharedRouteEstimates`), and `NearbyDriversService` for `available` / `eta_seconds`. It never calls `create_quote`: no `ride_quotes` row, no Rewards. `price_with_toll` is not sent (the toll is a flat driver extra, not a route price). If the availability lookup fails, the price is still answered with `available=false`, `eta_seconds=null`. The Portainer stack lists env vars one by one: `FISSA_*` must be added to `docker-compose.portainer.yml` (critical zone, not done in this ticket) or they are ignored at deploy.
 - **Webhook status code.** `POST /internal/webhooks/diddipay` is declared 204 but returns 200 for a duplicate event. This is intentional (comment in `payment/presentation/router.py`).
 - **Browser return pages are not confirmations.** `/payments/return` and `/wallet/return` only show a page; the app must poll DiddiGo.
 - **Duplicate admin surface.** Partners and KYC exist twice: user-JWT admin routes (`/v1/admin/partners`, `/v1/drivers/{id}/kyc/*`) and S2S routes (`/internal/v1/...`). `X-User-ID` is a legacy alias of `X-Backoffice-Actor`.
