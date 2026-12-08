@@ -39,6 +39,7 @@ from app_base.modules.partner.application.services import PartnerService
 from app_base.modules.partner.infra.repositories import SqlAlchemyPartnerRepository
 from app_base.modules.payment.infra.repositories import SqlAlchemyPaymentRepository
 from app_base.modules.ride.application.matching_service import MatchingService
+from app_base.modules.ride.application.place_search import drop_duplicate_places
 from app_base.modules.ride.application.scoring_service import ScoringService
 from app_base.modules.ride.application.services import RideService, iso_utc, ride_creation_payload
 from app_base.modules.ride.domain.entities import DriverProfile, Ride, RideStatus
@@ -169,7 +170,7 @@ async def search_places(
     results = await diddimap.geocode(q, bias=bias, limit=limit)
     return [
         PlaceSearchResponseItem(label=item.label, lat=item.point.lat, lng=item.point.lng)
-        for item in results[:limit]
+        for item in drop_duplicate_places(results)[:limit]
     ]
 
 
@@ -513,15 +514,25 @@ async def change_ride_destination(
 ) -> dict:
     """Passenger owner (or admin) changes the destination; the estimated fare is recomputed from the pickup.
 
-    Answers the ride detail. The discount of an offer keeps its amount (ticket 086, point A).
+    Answers the ride detail and tells the subscribers (`ride.destination_changed`). The discount of an
+    offer keeps its amount (ticket 086, point A).
     """
-    return await service.change_destination(
+    result = await service.change_destination(
         ride_id,
         actor_user_id=current_user.id,
         actor_role=current_user.role,
         dropoff=GeoPoint(lat=payload.dropoff.lat, lng=payload.dropoff.lng),
         dropoff_address=payload.dropoff.address,
     )
+    await manager.broadcast_destination_changed(
+        ride_id,
+        {
+            "dropoff": result["dropoff"],
+            "distance_km": result["distance_km"],
+            "duration_seconds": result["duration_seconds"],
+        },
+    )
+    return result
 
 
 @router.post("/{ride_id}/stops", status_code=201, response_model=RideStopResponse)

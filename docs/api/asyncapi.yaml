@@ -29,6 +29,8 @@ channels:
         $ref: '#/components/messages/RideNewRequest'
       RideWaitingChanged:
         $ref: '#/components/messages/RideWaitingChanged'
+      RideDestinationChanged:
+        $ref: '#/components/messages/RideDestinationChanged'
       RideStopAdded:
         $ref: '#/components/messages/RideStopAdded'
       RideSupplementChanged:
@@ -112,6 +114,13 @@ operations:
     messages:
     - $ref: '#/channels/session/messages/RideWaitingChanged'
     summary: État et montants d'attente en course.
+  RideDestinationChanged:
+    action: send
+    channel:
+      $ref: '#/channels/session'
+    messages:
+    - $ref: '#/channels/session/messages/RideDestinationChanged'
+    summary: Nouvelle destination de la course ; le prix change, sans montant dans l'événement.
   RideStopAdded:
     action: send
     channel:
@@ -334,6 +343,32 @@ components:
       x-contract:
         roles: Sockets abonnés à la course.
         trigger: Début/fin d'attente via HTTP ou arrêt automatique sur mouvement.
+        recovery: GET /v1/rides/{ride_id} ; montant serveur faisant foi.
+        delivery: Best effort, sans replay, rétention ni accusé de réception métier serveur→client.
+        ordering: Pas de séquence globale ; ne pas déduire un ordre métier de at.
+        errors: Messages Error ; aucun ACK d'une notification serveur n'est attendu.
+    RideDestinationChanged:
+      name: RideDestinationChanged
+      title: ride.destination_changed
+      contentType: application/json
+      description: Nouvelle destination de la course ; le prix change, sans montant dans l'événement.
+      payload:
+        $ref: '#/components/schemas/RideDestinationChanged'
+      examples:
+      - name: exemple
+        payload:
+          event: ride.destination_changed
+          ride_id: 11111111-1111-4111-8111-111111111111
+          dropoff:
+            lat: 5.3
+            lng: -3.99
+            address: Port-Bouet
+          distance_km: 20.0
+          duration_seconds: 1800
+          at: '2026-10-15T10:00:00Z'
+      x-contract:
+        roles: Sockets abonnés à la course.
+        trigger: PATCH /v1/rides/{ride_id}/destination par le passager ou un admin.
         recovery: GET /v1/rides/{ride_id} ; montant serveur faisant foi.
         delivery: Best effort, sans replay, rétention ni accusé de réception métier serveur→client.
         ordering: Pas de séquence globale ; ne pas déduire un ordre métier de at.
@@ -648,6 +683,36 @@ components:
       - ride_id
       - status
       - waiting
+      - at
+    RideDestinationChanged:
+      type: object
+      properties:
+        event:
+          type: string
+          const: ride.destination_changed
+        ride_id: *id001
+        dropoff:
+          type: object
+          properties:
+            lat:
+              type: number
+            lng:
+              type: number
+            address: *id004
+          required:
+          - lat
+          - lng
+          - address
+        distance_km:
+          type: number
+        duration_seconds: *id006
+        at: *id003
+      required:
+      - event
+      - ride_id
+      - dropoff
+      - distance_km
+      - duration_seconds
       - at
     RideStopAdded:
       type: object

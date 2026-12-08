@@ -230,6 +230,26 @@ def websocket_spec() -> dict:
         "GET /v1/rides/{ride_id} ; montant serveur faisant foi.",
     )
     add(
+        "RideDestinationChanged",
+        "ride.destination_changed",
+        "send",
+        {
+            "ride_id": identifier,
+            "dropoff": object_schema({
+                "lat": {"type": "number"}, "lng": {"type": "number"}, "address": nullable_text,
+            }),
+            "distance_km": {"type": "number"},
+            "duration_seconds": integer,
+            "at": timestamp,
+        },
+        {"ride_id": UUID_EXAMPLE, "dropoff": {"lat": 5.3, "lng": -3.99, "address": "Port-Bouet"},
+         "distance_km": 20.0, "duration_seconds": 1800, "at": AT_EXAMPLE},
+        "Nouvelle destination de la course ; le prix change, sans montant dans l'événement.",
+        "Sockets abonnés à la course.",
+        "PATCH /v1/rides/{ride_id}/destination par le passager ou un admin.",
+        "GET /v1/rides/{ride_id} ; montant serveur faisant foi.",
+    )
+    add(
         "RideStopAdded",
         "ride.stop_added",
         "send",
