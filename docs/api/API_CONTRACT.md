@@ -92,8 +92,9 @@ La demande émet `ride.status_changed` avec `status=early_stop_requested`. **Cet
 |---|---|
 | Création de course | `payment_method` vaut `cash` ou `mobile_money` ; les anciennes méthodes de recharge wallet ne sont pas des méthodes de course |
 | `POST /v1/payments/{ride_id}/prepare` | Autorise uniquement une course `completed` avec montant final ; envoyer explicitement `method=mobile_money` et `mobile_money_network=orange|wave|mtn|moov` ; une fin normale et un arrêt anticipé confirmé utilisent tous deux `completed`. DiddiPay reste la source de vérité sur l'activation réelle d'un réseau. |
+| `GET /v1/payments/{ride_id}` | Réservé au passager de la course, au chauffeur affecté et à l'admin : sinon `403 RIDE_NOT_OWNED_BY_USER` ; course inconnue : `404 RIDE_NOT_FOUND` |
 | Reprise numérique | Une intention active est réutilisée ; une intention terminale admissible ou expirée peut être remplacée ; relire `GET /v1/payments/{ride_id}` après retour navigateur |
-| `POST /v1/payments/{ride_id}/confirm-cash` | Chauffeur affecté disposant d'un profil, corps `amount_collected` ; ne pas déduire le paiement d'un écran de succès |
+| `POST /v1/payments/{ride_id}/confirm-cash` | Chauffeur affecté disposant d'un profil, corps `amount_collected` ; tout autre chauffeur reçoit `403 RIDE_NOT_OWNED_BY_USER` ; ne pas déduire le paiement d'un écran de succès |
 | `POST /v1/drivers/me/wallet/withdrawals/quote` | Devis serveur : montant, frais, net, devise, expiration |
 | `POST /v1/drivers/me/wallet/withdrawals/verification/request` | Envoie un OTP transactionnel au numero du profil authentifie. Le corps contient la destination Mobile Money, mais le code ne part jamais a cette destination par defaut. |
 | `POST /v1/drivers/me/wallet/withdrawals` | `quote_id`, `beneficiary_reference`, `beneficiary_destination`, `verification_id`, `verification_code` obligatoires ; la preuve OTP est liee au chauffeur et a la destination. |

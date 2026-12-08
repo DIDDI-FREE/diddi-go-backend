@@ -259,6 +259,9 @@ class PaymentService:
         ride = await self.ride_repo.find_by_id(ride_id)
         if ride is None:
             raise ApiError(404, ErrorCode.RIDE_NOT_FOUND, "Aucune course trouvee avec cet identifiant.")
+        # Checked first: another driver learns nothing about the ride (ticket 299).
+        if ride.driver_id != collected_by:
+            raise ApiError(403, ErrorCode.RIDE_NOT_OWNED_BY_USER, "Seul le chauffeur de cette course peut encaisser.")
         if ride.status != RideStatus.COMPLETED:
             raise ApiError(409, ErrorCode.RIDE_NOT_COMPLETED, "Impossible de confirmer un paiement avant la fin.")
         amount_collected = xof(amount_collected)  # whole francs, nearest, halves up
@@ -309,11 +312,18 @@ class PaymentService:
             "collected_at": _iso(payment.collected_at),
         }
 
-    async def get_payment(self, ride_id: UUID) -> dict:
-        payment = await self.payment_repo.find_by_ride_id(ride_id)
+    async def get_payment(self, ride_id: UUID, *, actor_user_id: UUID, actor_role: str) -> dict:
+        """Payment of a ride, for its passenger, its assigned driver or an admin only."""
         ride = await self.ride_repo.find_by_id(ride_id)
+        if ride is None:
+            raise ApiError(404, ErrorCode.RIDE_NOT_FOUND, "Aucune course trouvee avec cet identifiant.")
+        if actor_role != "admin" and ride.passenger_user_id != actor_user_id:
+            driver_user_id = await self.ride_repo.driver_user_id(ride.driver_id) if ride.driver_id else None
+            if driver_user_id != actor_user_id:
+                raise ApiError(403, ErrorCode.RIDE_NOT_OWNED_BY_USER, "Acces reserve aux participants de la course.")
+        payment = await self.payment_repo.find_by_ride_id(ride_id)
         if payment is None:
-            method = ride.payment_method.value if ride is not None else "cash"
+            method = ride.payment_method.value
             return _with_ride_amounts(
                 {"ride_id": str(ride_id), "status": "pending", "method": method, "amount": None, "currency": "XOF"},
                 ride,

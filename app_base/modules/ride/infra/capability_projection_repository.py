@@ -193,6 +193,9 @@ class SqlAlchemyDriverCapabilityProjectionRepository:
             if row is None:
                 continue
             row.status = "pending"
+            # A refresh is a new delivery cycle: without this, `attempts` also counts every past
+            # success and the first failure is already at the longest delay (ticket 285).
+            row.attempts = 0
             row.next_attempt_at = now
             row.updated_at = now
             state.sync_status = "pending"
