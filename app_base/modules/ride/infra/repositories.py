@@ -817,6 +817,9 @@ class SqlAlchemyRideQuoteRepository:
         self._session = session
 
     async def save(self, quote: RideQuote) -> RideQuote:
+        # A `fissa_ref` that matches no search is dropped, the quote is unchanged (ticket 282).
+        if quote.fissa_search_id and await self._session.get(orm.FissaSearchModel, quote.fissa_search_id) is None:
+            quote.fissa_search_id = None
         row = orm.RideQuoteModel(
             id=quote.id,
             passenger_user_id=quote.passenger_user_id,
@@ -851,6 +854,7 @@ class SqlAlchemyRideQuoteRepository:
             rewards_reason=quote.rewards_reason,
             rewards_quote_id=quote.rewards_quote_id,
             rewards_offer=quote.rewards_offer,
+            fissa_search_id=quote.fissa_search_id,
         )
         self._session.add(row)
         await self._session.flush()

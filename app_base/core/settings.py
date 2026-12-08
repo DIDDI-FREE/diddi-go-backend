@@ -246,6 +246,8 @@ class Settings(BaseSettings):
     fissa_token_sha256: str = ""
     fissa_rate_limit_rps: int = Field(default=10, ge=1, le=1000)
     fissa_nearby_radius_km: float = Field(default=5.0, gt=0, le=50)
+    # Search trace (ticket 282): searches older than this are deleted, daily counts are kept.
+    fissa_retention_days: int = Field(default=90, ge=1, le=3650)
     driver_arrival_max_distance_meters: int = Field(default=50, ge=5, le=1000)
     pre_ride_wait_free_seconds: int = Field(default=180, ge=0, le=3600)
     pre_ride_wait_price_per_minute_xof: int = Field(default=100, ge=0)

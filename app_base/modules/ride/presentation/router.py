@@ -190,6 +190,7 @@ async def estimate_pricing(
         comfort_level=payload.comfort_level,
         campaign_id=payload.campaign_id,
         request_id=get_request_id(),  # bound by the middleware from the app's X-Request-ID
+        fissa_ref=payload.fissa_ref,
     )
 
 

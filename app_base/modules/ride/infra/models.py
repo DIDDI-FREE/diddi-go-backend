@@ -328,7 +328,27 @@ class RideQuoteModel(Base):
     rewards_reason: Mapped[str | None] = mapped_column(String(120), nullable=True)
     rewards_quote_id: Mapped[UUID | None] = mapped_column(_PG_UUID, nullable=True)
     rewards_offer: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # FISSA search this quote comes from (ticket 282). No foreign key: retention deletes searches.
+    fissa_search_id: Mapped[UUID | None] = mapped_column(_PG_UUID, nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=text("now()"))
+
+
+class FissaSearchModel(Base):
+    """One answered FISSA price search (ticket 282). Positions are rounded, no user."""
+
+    __tablename__ = "fissa_searches"
+    __table_args__ = {"schema": "ride"}
+
+    id: Mapped[UUID] = mapped_column(_PG_UUID, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    pickup_lat: Mapped[Decimal] = mapped_column(Numeric(6, 3), nullable=False)
+    pickup_lng: Mapped[Decimal] = mapped_column(Numeric(6, 3), nullable=False)
+    dropoff_lat: Mapped[Decimal] = mapped_column(Numeric(6, 3), nullable=False)
+    dropoff_lng: Mapped[Decimal] = mapped_column(Numeric(6, 3), nullable=False)
+    offers_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    any_available: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    offers: Mapped[list] = mapped_column(JSONB, nullable=False)
+    response_ms: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class RideStatusHistoryModel(Base):

@@ -74,6 +74,7 @@ from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
 from app_base.modules.ride.infra.dispatch_config_store import SqlAlchemyDispatchConfigStore
 from app_base.modules.ride.infra.driver_access_repository import SqlAlchemyDriverAccessStatusRepository
 from app_base.modules.ride.infra.driver_location import RedisDriverLocationService
+from app_base.modules.ride.infra.fissa_trace import SqlAlchemyFissaSearchRecorder
 from app_base.modules.ride.infra.identity_capability_client import IdentityCapabilityClient
 from app_base.modules.ride.infra.offer_store import RedisOfferStore
 from app_base.modules.ride.infra.priority_repository import SqlAlchemyPriorityLedgerRepository
@@ -449,7 +450,7 @@ async def fissa_estimate_service(
     maps: MapProvider = Depends(get_map_provider),
     nearby: NearbyDriversService = Depends(nearby_drivers_service),
 ) -> FissaEstimateService:
-    """FISSA price comparison (ticket 281). Read-only: only pricing rules and driver positions are read."""
+    """FISSA price comparison (ticket 281). Reads pricing rules and driver positions; writes only the trace."""
     return FissaEstimateService(
         pricing=RideService(
             ride_repo=ride_repo_dep,
@@ -460,6 +461,7 @@ async def fissa_estimate_service(
         routing=maps,
         ttl_seconds=settings.ride_quote_ttl_seconds,
         nearby_radius_km=settings.fissa_nearby_radius_km,
+        recorder=SqlAlchemyFissaSearchRecorder(),
     )
 
 
