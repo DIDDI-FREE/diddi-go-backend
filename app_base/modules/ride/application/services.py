@@ -156,6 +156,7 @@ class RideService:
         comfort_level: str,
         campaign_id: str | None = None,
         request_id: str | None = None,
+        fissa_ref: UUID | None = None,
     ) -> dict:
         if self.quote_repo is None:
             raise ApiError(503, "QUOTE_STORE_UNAVAILABLE", "Le service de devis est indisponible.")
@@ -186,6 +187,7 @@ class RideService:
             tariff_version=_tariff_version(),
             expires_at=now + timedelta(seconds=settings.ride_quote_ttl_seconds),
             created_at=now,
+            fissa_search_id=fissa_ref,
         )
         # Offers apply by themselves (ticket 040): with auto-quote on, Rewards is asked at every
         # estimate and picks the customer's best offer. A campaign_id sent by the app is still honoured.

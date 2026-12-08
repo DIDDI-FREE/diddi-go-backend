@@ -447,6 +447,8 @@ class RideQuote:
     # Rewards quote reference, sent back at reserve so the quoted discount is given (ticket 040).
     rewards_quote_id: UUID | None = None
     rewards_offer: dict | None = None
+    # FISSA search the app came from (ticket 282); None when unknown.
+    fissa_search_id: UUID | None = None
     created_at: datetime | None = None
 
     @staticmethod

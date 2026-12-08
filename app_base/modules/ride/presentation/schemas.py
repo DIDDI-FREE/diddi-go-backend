@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class PointPayload(BaseModel):
@@ -33,6 +33,16 @@ class PricingEstimateRequest(BaseModel):
     vehicle_category: str = Field(default="standard")
     comfort_level: str = Field(default="standard")
     campaign_id: str | None = Field(default=None, min_length=1, max_length=120)
+    # From the FISSA deep link (ticket 282). It never fails a quote: a bad value is ignored.
+    fissa_ref: UUID | None = None
+
+    @field_validator("fissa_ref", mode="before")
+    @classmethod
+    def _ignore_malformed_fissa_ref(cls, value: object) -> UUID | None:
+        try:
+            return UUID(str(value))
+        except ValueError:
+            return None
 
 
 class RideCreateRequest(BaseModel):

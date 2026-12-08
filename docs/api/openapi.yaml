@@ -4787,6 +4787,174 @@ paths:
         retry: UNKNOWN — ne pas supposer une idempotence métier.
         side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
         dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
+  /internal/v1/fissa/funnel:
+    get:
+      tags:
+      - internal-fissa
+      summary: Fissa Funnel
+      operationId: fissa_funnel_internal_v1_fissa_funnel_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          description: Premier jour inclus (UTC).
+          title: From
+        description: Premier jour inclus (UTC).
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          description: Dernier jour inclus (UTC).
+          title: To
+        description: Dernier jour inclus (UTC).
+      - name: X-Client-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Client-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Fissa Funnel Internal V1 Fissa Funnel Get
+        '422':
+          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelope'
+              examples:
+                validation:
+                  summary: Exemple synthétique de validation locale
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: La requête est invalide.
+                      details:
+                        violations:
+                        - loc:
+                          - query
+                          - q
+                          msg: Field required
+                          type: missing
+      x-contract:
+        source: app.openapi() ; opération fissa_funnel_internal_v1_fissa_funnel_get
+        purpose: Fissa Funnel
+        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
+        state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
+        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
+        response: UNKNOWN — champs de succès non spécifiés.
+        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
+        retry: Lecture à renouveler ; consommation des contextes de retour à vérifier.
+        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
+        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
+  /internal/v1/fissa/searches:
+    get:
+      tags:
+      - internal-fissa
+      summary: Fissa Searches
+      description: Searches still inside the retention period, newest first.
+      operationId: fissa_searches_internal_v1_fissa_searches_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 200
+          minimum: 1
+          default: 50
+          title: Page Size
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          description: Premier jour inclus (UTC).
+          title: From
+        description: Premier jour inclus (UTC).
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          description: Dernier jour inclus (UTC).
+          title: To
+        description: Dernier jour inclus (UTC).
+      - name: X-Client-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Client-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Fissa Searches Internal V1 Fissa Searches Get
+        '422':
+          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelope'
+              examples:
+                validation:
+                  summary: Exemple synthétique de validation locale
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: La requête est invalide.
+                      details:
+                        violations:
+                        - loc:
+                          - query
+                          - q
+                          msg: Field required
+                          type: missing
+      x-contract:
+        source: app.openapi() ; opération fissa_searches_internal_v1_fissa_searches_get
+        purpose: Fissa Searches
+        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
+        state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
+        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
+        response: UNKNOWN — champs de succès non spécifiés.
+        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
+        retry: Lecture à renouveler ; consommation des contextes de retour à vérifier.
+        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
+        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
   /internal/v1/admin/partners:
     get:
       tags:
@@ -10767,7 +10935,7 @@ paths:
                 type: object
                 title: Response Health Health Get
       x-contract:
-        source: app_base/main.py:110
+        source: app_base/main.py:112
         purpose: Health
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -10788,7 +10956,7 @@ paths:
             application/json:
               schema: {}
       x-contract:
-        source: app_base/main.py:115
+        source: app_base/main.py:117
         purpose: Readiness
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -13475,6 +13643,12 @@ components:
             minLength: 1
           - type: 'null'
           title: Campaign Id
+        fissa_ref:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Fissa Ref
       type: object
       required:
       - pickup

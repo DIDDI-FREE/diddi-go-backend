@@ -38,6 +38,8 @@ from app_base.modules.ride.application.capability_projection_worker import capab
 from app_base.modules.ride.infra.diddifiles_client import DiddiFilesClient
 from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
 from app_base.modules.ride.infra.driver_location import RedisDriverLocationService
+from app_base.modules.ride.infra.fissa_retention_worker import WORKER_NAME as FISSA_RETENTION_WORKER
+from app_base.modules.ride.infra.fissa_retention_worker import fissa_retention_loop
 from app_base.modules.ride.infra.identity_capability_client import IdentityCapabilityClient
 from app_base.modules.ride.infra.routing_client import DiddiMapRoutingClient
 
@@ -123,6 +125,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             name=REWARDS_RESERVATIONS_WORKER,
         )
 
+    # Runs even with FISSA switched off: traces already stored still expire (ticket 282).
+    register_worker(FISSA_RETENTION_WORKER)
+    app.state.fissa_retention_task = asyncio.create_task(fissa_retention_loop(), name=FISSA_RETENTION_WORKER)
+
     app.state.capability_projection_task = None
     register_worker("capability-projection", settings.capability_projection_enabled)
     if settings.capability_projection_enabled:
@@ -151,6 +157,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             reservations_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await reservations_task
+        app.state.fissa_retention_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await app.state.fissa_retention_task
         capability_task: asyncio.Task | None = app.state.capability_projection_task
         if capability_task is not None:
             capability_task.cancel()

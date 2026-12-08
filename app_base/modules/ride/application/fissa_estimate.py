@@ -1,6 +1,7 @@
 """Read-only price comparison answer for FISSA (DGTTC), ticket 281.
 
-Never writes: no `ride_quotes` row, no Rewards call, no user. It reuses `RideService.estimate_pricing`
+No `ride_quotes` row, no Rewards call, no user; the only write is the search trace (ticket 282).
+It reuses `RideService.estimate_pricing`
 for the public price of each range, and `NearbyDriversService` for the nearest free vehicle.
 One DiddiMap route call serves the three ranges (`SharedRouteEstimates`).
 """
@@ -9,13 +10,17 @@ from __future__ import annotations
 
 import asyncio
 import math
+import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from urllib.parse import urlencode
+from uuid import UUID, uuid4
 
 from app_base.core.observability import log_event
 from app_base.modules.ride.application.nearby_drivers import NearbyDriversService
 from app_base.modules.ride.application.services import RideService
 from app_base.modules.ride.domain.entities import ComfortLevel, VehicleCategory
+from app_base.modules.ride.domain.fissa_trace import FissaSearch, FissaSearchRecorder
 from app_base.shared_kernel.contracts.routing import MapProvider, RouteEstimate
 from app_base.shared_kernel.types import GeoPoint
 
@@ -68,9 +73,44 @@ class FissaEstimateService:
     ttl_seconds: int
     nearby_radius_km: float
     availability_timeout_seconds: float = 1.2
+    recorder: FissaSearchRecorder | None = None
+    record_timeout_seconds: float = 1.0
     _eta_cache: dict[tuple, int | None] = field(default_factory=dict, init=False, repr=False)
 
     async def estimate(self, *, pickup: GeoPoint, dropoff: GeoPoint, category: str) -> list[dict]:
+        started = time.perf_counter()
+        search_id = uuid4() if self.recorder else None
+        offers = await self._offers(pickup, dropoff, category, search_id)
+        if search_id:
+            await self._record(search_id, pickup, dropoff, offers, int((time.perf_counter() - started) * 1000))
+        return offers
+
+    async def _record(
+        self, search_id: UUID, pickup: GeoPoint, dropoff: GeoPoint, offers: list[dict], response_ms: int,
+    ) -> None:
+        """Best effort: FISSA is answered even when the trace cannot be written."""
+        search = FissaSearch(
+            id=search_id,
+            created_at=datetime.now(UTC),
+            pickup_lat=pickup.lat,
+            pickup_lng=pickup.lng,
+            dropoff_lat=dropoff.lat,
+            dropoff_lng=dropoff.lng,
+            offers=[
+                {"gamme": rng.gamme, "price": offer["price"], "available": offer["available"]}
+                for rng, offer in zip(RANGES, offers, strict=False)
+            ],
+            response_ms=response_ms,
+        )
+        try:
+            await asyncio.wait_for(self.recorder.record(search), timeout=self.record_timeout_seconds)
+        except Exception as exc:  # noqa: BLE001
+            # Type only: a database error message can carry the positions.
+            log_event("fissa.search.record_failed", level="warning", exception_type=type(exc).__name__)
+
+    async def _offers(
+        self, pickup: GeoPoint, dropoff: GeoPoint, category: str, search_id: UUID | None,
+    ) -> list[dict]:
         if category != FISSA_CATEGORY or not in_abidjan(pickup) or not in_abidjan(dropoff):
             return []
         offers = []
@@ -89,7 +129,7 @@ class FissaEstimateService:
                 "duration_min": max(1, math.ceil(int(quote["duration_seconds"]) / 60)),
                 "distance_km": round(float(quote["distance_km"]), 2),
                 "ttl_seconds": self.ttl_seconds,
-                "deep_link": _deep_link(pickup, dropoff, rng.gamme),
+                "deep_link": _deep_link(pickup, dropoff, rng.gamme, search_id),
             })
         return offers
 
@@ -136,13 +176,15 @@ class FissaEstimateService:
         return self._eta_cache[key]
 
 
-def _deep_link(pickup: GeoPoint, dropoff: GeoPoint, gamme: str) -> str:
-    query = urlencode({
+def _deep_link(pickup: GeoPoint, dropoff: GeoPoint, gamme: str, search_id: UUID | None) -> str:
+    params = {
         "from_lat": pickup.lat,
         "from_lng": pickup.lng,
         "to_lat": dropoff.lat,
         "to_lng": dropoff.lng,
         "gamme": gamme,
         "source": "fissa",
-    })
-    return f"{DEEP_LINK_BASE}?{query}"
+    }
+    if search_id:
+        params["fissa_ref"] = str(search_id)
+    return f"{DEEP_LINK_BASE}?{urlencode(params)}"
