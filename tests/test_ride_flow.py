@@ -593,12 +593,46 @@ async def test_confirm_cash_rejects_wildly_wrong_amount(client, passenger, drive
 
 
 async def test_confirm_cash_before_completion_is_rejected(client, passenger, driver) -> None:
-    ride_id = await create_ride(client, passenger)
+    ride_id = await matched_ride(client, passenger, driver)
     r = await client.post(
         f"/v1/payments/{ride_id}/confirm-cash", json={"amount_collected": 2500}, headers=driver,
     )
     assert r.status_code == 409
     assert r.json()["error"]["code"] == "RIDE_NOT_COMPLETED"
+
+
+async def test_payment_is_readable_by_ride_participants_only(
+    client, passenger, driver, admin_headers, passenger_factory, driver_factory,
+) -> None:
+    ride_id, _ = await complete_ride(client, passenger, driver)
+
+    for headers in (passenger, driver, admin_headers):
+        allowed = await client.get(f"/v1/payments/{ride_id}", headers=headers)
+        assert allowed.status_code == 200, allowed.text
+
+    for headers in (await passenger_factory(), await driver_factory()):
+        refused = await client.get(f"/v1/payments/{ride_id}", headers=headers)
+        assert refused.status_code == 403, refused.text
+        assert refused.json()["error"]["code"] == "RIDE_NOT_OWNED_BY_USER"
+
+    unknown = await client.get(f"/v1/payments/{uuid4()}", headers=passenger)
+    assert unknown.status_code == 404
+    assert unknown.json()["error"]["code"] == "RIDE_NOT_FOUND"
+
+
+async def test_another_driver_cannot_confirm_cash(client, passenger, driver, driver_factory) -> None:
+    ride_id, fare = await complete_ride(client, passenger, driver)
+    other_driver = await driver_factory()
+
+    refused = await client.post(
+        f"/v1/payments/{ride_id}/confirm-cash", json={"amount_collected": fare}, headers=other_driver,
+    )
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["error"]["code"] == "RIDE_NOT_OWNED_BY_USER"
+
+    assert (await client.get(f"/v1/payments/{ride_id}", headers=passenger)).json()["status"] == "pending"
+    for headers in (driver, other_driver):
+        assert (await client.get("/v1/drivers/me/wallet", headers=headers)).json()["balance"] == 0
 
 
 async def test_passenger_cannot_confirm_cash(client, passenger, driver) -> None:
