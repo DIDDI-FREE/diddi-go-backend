@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -121,6 +122,20 @@ class ConnectionManager:
         log_event("ws.send_to_ride", ride_id=ride_id, socket_count=len(sockets), ws_event=payload.get("event"))
         await self._fan_out(sockets, payload)
 
+    async def send_to_ride_and_users(
+        self, ride_id: UUID, user_ids: Iterable[UUID], payload: dict[str, Any],
+    ) -> None:
+        """Everyone subscribed to the ride, plus every socket of the given users, once each.
+
+        For events the participants must not miss even if their app never sent `ride.subscribe`
+        (or reconnected since). The user ids come from the ride row, not from the caller.
+        """
+        sockets = set(self._by_ride.get(ride_id, set()))
+        for user_id in user_ids:
+            sockets |= self._by_user.get(user_id, set())
+        log_event("ws.send_to_ride", ride_id=ride_id, socket_count=len(sockets), ws_event=payload.get("event"))
+        await self._fan_out(sockets, payload)
+
     async def _fan_out(self, sockets: set[WebSocket], payload: dict[str, Any]) -> None:
         for websocket in list(sockets):
             try:
@@ -184,17 +199,29 @@ class ConnectionManager:
             {"event": "ride.supplement_changed", "supplement": payload, "at": _now_iso()},
         )
 
-    async def broadcast_destination_changed(self, ride_id: UUID, payload: dict[str, Any]) -> None:
+    async def broadcast_destination_changed(
+        self, ride_id: UUID, payload: dict[str, Any], *, user_ids: Iterable[UUID] = (),
+    ) -> None:
         """New destination of the ride (ticket 316). No money here: the app re-reads the ride for the price."""
-        await self.send_to_ride(
+        await self.send_to_ride_and_users(
             ride_id,
+            user_ids,
             {"event": "ride.destination_changed", "ride_id": str(ride_id), **payload, "at": _now_iso()},
         )
 
-    async def broadcast_stop_added(self, ride_id: UUID, payload: dict[str, Any]) -> None:
-        await self.send_to_ride(
+    async def broadcast_stop_added(
+        self,
+        ride_id: UUID,
+        payload: dict[str, Any],
+        *,
+        user_ids: Iterable[UUID] = (),
+        route: dict[str, Any] | None = None,
+    ) -> None:
+        """A stop was added (tickets 328). `route` has the new distance and duration, never money."""
+        await self.send_to_ride_and_users(
             ride_id,
-            {"event": "ride.stop_added", "ride_id": str(ride_id), "stop": payload, "at": _now_iso()},
+            user_ids,
+            {"event": "ride.stop_added", "ride_id": str(ride_id), "stop": payload, **(route or {}), "at": _now_iso()},
         )
 
 

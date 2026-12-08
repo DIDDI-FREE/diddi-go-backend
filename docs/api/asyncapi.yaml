@@ -127,7 +127,7 @@ operations:
       $ref: '#/channels/session'
     messages:
     - $ref: '#/channels/session/messages/RideStopAdded'
-    summary: Escale persistée ; aucun changement automatique du prix.
+    summary: Escale persistée ; trajet et prix recalculés, sans montant dans l'événement.
   RideSupplementChanged:
     action: send
     channel:
@@ -367,7 +367,7 @@ components:
           duration_seconds: 1800
           at: '2026-10-15T10:00:00Z'
       x-contract:
-        roles: Sockets abonnés à la course.
+        roles: Passager et chauffeur de la course, abonnés ou non, plus les abonnés.
         trigger: PATCH /v1/rides/{ride_id}/destination par le passager ou un admin.
         recovery: GET /v1/rides/{ride_id} ; montant serveur faisant foi.
         delivery: Best effort, sans replay, rétention ni accusé de réception métier serveur→client.
@@ -377,7 +377,7 @@ components:
       name: RideStopAdded
       title: ride.stop_added
       contentType: application/json
-      description: Escale persistée ; aucun changement automatique du prix.
+      description: Escale persistée ; trajet et prix recalculés, sans montant dans l'événement.
       payload:
         $ref: '#/components/schemas/RideStopAdded'
       examples:
@@ -394,9 +394,11 @@ components:
             address: Plateau
             note: null
             created_at: '2026-10-15T10:00:00Z'
+          distance_km: 6.0
+          duration_seconds: 600
           at: '2026-10-15T10:00:00Z'
       x-contract:
-        roles: Passager, chauffeur et admin abonnés à la course.
+        roles: Passager et chauffeur de la course, abonnés ou non, plus les abonnés.
         trigger: Après commit de POST /v1/rides/{ride_id}/stops.
         recovery: 'GET /v1/rides/{ride_id} ou GET /v1/rides/active/current : liste stops ordonnée.'
         delivery: Best effort, sans replay, rétention ni accusé de réception métier serveur→client.
@@ -743,11 +745,16 @@ components:
           - address
           - note
           - created_at
+        distance_km:
+          type: number
+        duration_seconds: *id006
         at: *id003
       required:
       - event
       - ride_id
       - stop
+      - distance_km
+      - duration_seconds
       - at
     RideSupplementChanged:
       type: object

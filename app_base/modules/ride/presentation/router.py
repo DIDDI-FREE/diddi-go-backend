@@ -524,14 +524,8 @@ async def change_ride_destination(
         dropoff=GeoPoint(lat=payload.dropoff.lat, lng=payload.dropoff.lng),
         dropoff_address=payload.dropoff.address,
     )
-    await manager.broadcast_destination_changed(
-        ride_id,
-        {
-            "dropoff": result["dropoff"],
-            "distance_km": result["distance_km"],
-            "duration_seconds": result["duration_seconds"],
-        },
-    )
+    user_ids, route = await service.live_update_target(ride_id)
+    await manager.broadcast_destination_changed(ride_id, {"dropoff": result["dropoff"], **route}, user_ids=user_ids)
     return result
 
 
@@ -542,7 +536,7 @@ async def add_ride_stop(
     service: RideService = Depends(ride_service),
     current_user: UserModel = Depends(get_current_user),
 ) -> dict:
-    """Passenger owner or assigned driver adds a stop; no automatic price change."""
+    """Passenger owner (or admin) adds a stop; the route and the estimated fare are recomputed (ticket 328)."""
     result = await service.add_stop(
         ride_id,
         actor_user_id=current_user.id,
@@ -552,7 +546,8 @@ async def add_ride_stop(
         address=payload.address,
         note=payload.note,
     )
-    await manager.broadcast_stop_added(ride_id, result)
+    user_ids, route = await service.live_update_target(ride_id)
+    await manager.broadcast_stop_added(ride_id, result, user_ids=user_ids, route=route)
     return result
 
 

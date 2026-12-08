@@ -104,9 +104,9 @@ ligne libre ajoutee par le chauffeur.
 
 ## Escales
 
-Depuis la correction D16/C14 du 13 novembre, le passager propriétaire ou le
-chauffeur affecté peut ajouter une escale pendant `in_progress` ou `waiting`.
-Un administrateur conserve cet accès. Les autres utilisateurs reçoivent
+Le passager propriétaire peut ajouter une escale pendant `in_progress` ou `waiting`
+(ticket 328 : le chauffeur ne le peut plus, car le prix suit les escales). Un
+administrateur conserve cet accès. Les autres utilisateurs reçoivent
 `403 RIDE_NOT_OWNED_BY_USER` ; hors course active : `409 RIDE_NOT_ACTIVE`.
 
 ```http
@@ -132,19 +132,19 @@ Le détail `GET /v1/rides/{ride_id}` et la reprise
 vide lorsqu'il n'y a aucune escale. `created_at` indique l'ajout, pas l'arrivée
 à l'escale. Aucun état opérationnel d'arrivée/départ d'escale n'est exposé.
 
-Après commit, le serveur émet `ride.stop_added` avec `ride_id`, `stop` et `at`
-aux connexions WebSocket abonnées à cette course. Les deux applications doivent
-faire `ride.subscribe`, relire le détail à réception et recalculer leur itinéraire
-avec les escales dans l'ordre. Cet événement suit la diffusion existante en mémoire
+Après commit, le serveur émet `ride.stop_added` avec `ride_id`, `stop`, `distance_km`,
+`duration_seconds` et `at` au passager et au chauffeur de la course, qu'ils aient
+fait `ride.subscribe` ou non, et aux abonnés. Aucun montant dans l'événement : les
+applications relisent le détail à réception (prix compris) et recalculent leur
+itinéraire avec les escales dans l'ordre. Cet événement suit la diffusion existante en mémoire
 du processus, sans replay ni garantie push en arrière-plan. Après reconnexion,
 relire le HTTP ; un événement manqué ne fait pas perdre l'escale enregistrée.
 
-**Prix actuel : ajouter une escale ne modifie ni le devis, ni la distance prévue,
-ni le montant facturé automatiquement.** La fin normale reste au prix figé,
-augmenté des attentes effectivement comptabilisées et des suppléments acceptés
-selon les règles existantes. Une escale n'est pas automatiquement une attente
-payante. Aucun nouveau tarif d'escale n'est introduit par cette correction ; un
-recalcul nécessitera une règle produit explicite et un prix validé par le passager.
+**Prix : ajouter une escale recalcule la distance, la durée et le prix estimé** sur tout
+le trajet (départ, escales dans l'ordre, destination), tronçon par tronçon (ticket 328).
+La fin normale part de ce prix, augmenté des attentes effectivement comptabilisées et des
+suppléments acceptés. Une remise d'offre garde son montant. Une escale n'est pas
+automatiquement une attente payante.
 
 ## Historique : adresses et distances
 

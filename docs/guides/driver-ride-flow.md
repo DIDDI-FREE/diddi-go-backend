@@ -43,9 +43,9 @@ ciblé et que les anciens jetons invalides ne le sont plus après leur désactiv
 
 ## Escales et historique
 
-Le chauffeur affecté et le passager peuvent ajouter une escale pendant la course.
-S'abonner à `ride.stop_added`, puis relire la course et ses `stops`. Le prix ne
-change pas automatiquement lors de l'ajout. Après reconnexion, récupérer la liste
+Le passager ajoute une escale pendant la course (le chauffeur ne le peut pas).
+Le chauffeur reçoit `ride.stop_added` même sans `ride.subscribe` ; il relit alors la
+course, ses `stops`, la distance et le prix recalculés. Après reconnexion, récupérer la liste
 par HTTP. Voir le [contrat escales et historique du guide passager](passenger-ride-flow.md#escales).
 
 L'historique distingue `planned_distance_km` du devis et `actual_distance_km` de
