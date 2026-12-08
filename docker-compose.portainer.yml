@@ -1,8 +1,11 @@
 services:
   app:
     networks:
-      - default
-      - diddi-general-redis
+      default:
+      diddi-general-redis:
+      nginx-proxy-manager_default:
+        aliases:
+          - diddigo-api
     build:
       context: .
       dockerfile: Dockerfile
@@ -152,8 +155,8 @@ services:
       BACKEND_PORT: ${BACKEND_PORT:-18000}
       POSTGRES_PORT: ${POSTGRES_PORT:-15432}
       REDIS_PORT: ${REDIS_PORT:-16379}
-    ports:
-      - "${BACKEND_PORT:-18000}:8000"
+    # ports:
+    #   - "${BACKEND_PORT:-18000}:8000"
     command: sh /app/docker/start.sh
 
   # The documentation portal is deliberately part of the DiddiGo stack so it
@@ -165,8 +168,14 @@ services:
     environment:
       # Staging enables this explicitly. Production returns 404 by default.
       DOCS_PUBLIC_ENABLED: ${DOCS_PUBLIC_ENABLED:-false}
-    ports:
-      - "${DOCS_PORT:-18081}:80"
+    networks:
+      nginx-proxy-manager_default:
+        aliases:
+          - diddigo-docs
+      
+
+    # ports:
+    #   - "${DOCS_PORT:-18081}:80"
     restart: unless-stopped
 
   db:
@@ -202,3 +211,6 @@ networks:
   diddi-general-redis:
     external: true
     name: diddi-general-redis
+  nginx-proxy-manager_default:
+    external: true
+
