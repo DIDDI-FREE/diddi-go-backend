@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 
+from app_base.modules.ride.application import capability_projection
 from app_base.modules.ride.application.capability_projection import (
     DriverCapabilityProjectionDispatcher,
     DurableDriverCapabilityPublisher,
@@ -139,6 +141,28 @@ async def test_server_error_5xx_still_retries() -> None:
 
     assert [item[0] for item in repository.retries] == [event.event_id]
     assert repository.dead_letters == []
+
+
+async def test_retry_logs_one_line_per_event_only_on_first_failure_and_longest_delay(monkeypatch) -> None:
+    lines: list[tuple[str, dict]] = []
+    monkeypatch.setattr(capability_projection, "log_event", lambda name, **fields: lines.append((name, fields)))
+    repository = FakeRepository()
+    for status in ("offline", "online"):
+        await repository.enqueue(uuid4(), operational_status=status, actions=[], request_id=None)
+    lines.clear()
+    client = RecordingClient(CapabilityDeliveryError("DiddiFreeID returned HTTP 502", status_code=502))
+    dispatcher = DriverCapabilityProjectionDispatcher(repository, client)  # type: ignore[arg-type]
+
+    for attempts in range(10):
+        repository.events = [replace(event, attempts=attempts) for event in repository.events]
+        await dispatcher.deliver_due(batch_size=10)
+
+    names = [name.rsplit(".", 1)[1] for name, _ in lines]
+    assert names.count("delivery_failed") == 2  # first failure of each of the two events
+    assert names.count("delivery_stalled") == 2  # once each, when the delay reaches 300 s
+    assert names.count("retry_summary") == 10  # one per batch
+    assert lines[-1][1]["by_status"] == {"502": 2}
+    assert {fields["attempt"] for name, fields in lines if name.endswith("stalled")} == {7}
 
 
 async def test_success_marks_exact_persisted_event() -> None:
