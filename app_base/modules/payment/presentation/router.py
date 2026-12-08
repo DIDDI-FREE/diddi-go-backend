@@ -95,7 +95,7 @@ async def get_payment(
     service: PaymentService = Depends(payment_service),
     current_user: UserModel = Depends(get_current_user),
 ) -> dict:
-    return await service.get_payment(ride_id)
+    return await service.get_payment(ride_id, actor_user_id=current_user.id, actor_role=current_user.role)
 
 
 @passenger_debt_router.get("", response_model=PassengerDebtListResponse)
