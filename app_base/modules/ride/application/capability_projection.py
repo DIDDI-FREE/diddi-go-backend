@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -59,6 +60,7 @@ class DriverCapabilityProjectionDispatcher:
     async def deliver_due(self, *, batch_size: int) -> int:
         now = datetime.now(UTC)
         events = await self.repository.list_due(now=now, limit=batch_size)
+        retries: Counter[str] = Counter()
         for event in events:
             try:
                 await self.client.send_driver_status(event)
@@ -72,7 +74,7 @@ class DriverCapabilityProjectionDispatcher:
                     await self.repository.mark_dead_letter(event, now=now, error=str(exc))
                     result = "dead_letter"
                 else:
-                    delay = min(self.retry_base_seconds * (2 ** min(event.attempts, 8)), self.retry_max_seconds)
+                    delay = self._retry_delay(event.attempts)
                     await self.repository.mark_retry(
                         event,
                         now=now,
@@ -81,17 +83,32 @@ class DriverCapabilityProjectionDispatcher:
                     )
                     result = "retry"
                 increment("diddigo_capability_projection_events_total", {"result": result})
-                log_event(
-                    "identity.capability.projection.delivery_failed",
-                    level="warning" if result == "retry" else "error",
-                    user_id=event.user_id,
-                    event_id=event.event_id,
-                    projection_version=event.projection_version,
-                    attempt=event.attempts + 1,
-                    result=result,
-                    status_code=exc.status_code,
-                    error_code=exc.error_code,
-                )
+                details = {
+                    "user_id": event.user_id,
+                    "event_id": event.event_id,
+                    "projection_version": event.projection_version,
+                    "attempt": event.attempts + 1,
+                    "status_code": exc.status_code,
+                    "error_code": exc.error_code,
+                }
+                # One line per event only when something changes for it (ticket 285): first
+                # failure, final state, or longest delay reached. The rest is in the summary.
+                if result == "retry":
+                    retries[str(exc.status_code or "network")] += 1
+                if result != "retry" or event.attempts == 0:
+                    log_event(
+                        "identity.capability.projection.delivery_failed",
+                        level="warning" if result == "retry" else "error",
+                        result=result,
+                        **details,
+                    )
+                if result == "retry" and self._reaches_longest_delay(event.attempts):
+                    log_event(
+                        "identity.capability.projection.delivery_stalled",
+                        level="error",
+                        retry_seconds=delay,
+                        **details,
+                    )
                 continue
             await self.repository.mark_succeeded(event, now=now)
             increment("diddigo_capability_projection_events_total", {"result": "succeeded"})
@@ -103,7 +120,23 @@ class DriverCapabilityProjectionDispatcher:
                 attempt=event.attempts + 1,
                 operational_status=event.operational_status,
             )
+        if retries:
+            log_event(
+                "identity.capability.projection.retry_summary",
+                level="warning",
+                retried=sum(retries.values()),
+                batch=len(events),
+                by_status=dict(retries),
+            )
         return len(events)
+
+    def _retry_delay(self, attempts: int) -> int:
+        return min(self.retry_base_seconds * (2 ** min(attempts, 8)), self.retry_max_seconds)
+
+    def _reaches_longest_delay(self, attempts: int) -> bool:
+        """True once per delivery cycle: at the failure where the delay stops growing."""
+        delay = self._retry_delay(attempts)
+        return delay == self._retry_delay(attempts + 1) and (attempts == 0 or self._retry_delay(attempts - 1) < delay)
 
     async def reconcile(
         self,
