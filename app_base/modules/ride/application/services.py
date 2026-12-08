@@ -130,8 +130,13 @@ class RideService:
         comfort = _comfort_level(comfort_level)
 
         estimate = await self.routing.estimate(origin=pickup, destination=dropoff, profile="palh_vtc")
-        distance_km = _coerce_decimal(estimate.distance_km)
-        duration_seconds = int(estimate.duration_seconds)
+        return await self._price_route(
+            _coerce_decimal(estimate.distance_km), int(estimate.duration_seconds), category, comfort,
+        )
+
+    async def _price_route(
+        self, distance_km: Decimal, duration_seconds: int, category: VehicleCategory, comfort: ComfortLevel,
+    ) -> dict:
         if distance_km <= 0:
             raise ApiError(502, "DIDDIMAP_INVALID_RESPONSE", "Distance DiddiMap invalide.")
 
@@ -949,12 +954,9 @@ class RideService:
         note: str | None = None,
     ) -> dict:
         ride = await self.load_ride(ride_id)
-        if (
-            actor_role != "admin"
-            and ride.passenger_user_id != actor_user_id
-            and not await self._is_assigned_driver(ride, actor_user_id)
-        ):
-            raise ApiError(403, "RIDE_NOT_OWNED_BY_USER", "Cette course ne vous appartient pas.")
+        # The price follows the stops, so only the passenger (who pays) decides (ticket 328).
+        if actor_role != "admin" and ride.passenger_user_id != actor_user_id:
+            raise ApiError(403, "RIDE_NOT_OWNED_BY_USER", "Seul le passager peut ajouter une escale.")
         if ride.status not in {RideStatus.IN_PROGRESS, RideStatus.WAITING}:
             raise ApiError(409, "RIDE_NOT_ACTIVE", "Action possible uniquement pendant la course.")
         stop = RideStop(
@@ -968,8 +970,15 @@ class RideService:
             created_at=datetime.now(UTC),
         )
         stop = await self.ride_repo.add_stop(stop)
+        # If DiddiMap cannot answer, the request fails and the stop is not kept.
+        previous_fare = ride.estimated_fare
+        await self._reprice_with_stops(ride)
+        await self.ride_repo.save(ride)
         await self.ride_repo.commit()
-        log_event("ride.stop.added", ride_id=ride.id, actor_user_id=actor_user_id, sequence=stop.sequence)
+        log_event(
+            "ride.stop.added", ride_id=ride.id, actor_user_id=actor_user_id, sequence=stop.sequence,
+            previous_fare=previous_fare, new_fare=ride.estimated_fare,
+        )
         return _stop_payload(stop)
 
     async def add_supplement(
@@ -1022,6 +1031,46 @@ class RideService:
         )
         return _supplement_payload(supplement)
 
+    async def _reprice_with_stops(self, ride: Ride, dropoff: GeoPoint | None = None) -> None:
+        """Route and estimated fare again: pickup, the stops in order, then the destination (ticket 328).
+
+        DiddiMap answers one leg at a time, so the legs are added up. The whole route is priced, not
+        what is left of it, like the first estimate. A Rewards discount keeps its amount (ticket 086).
+        """
+        stops = await self.ride_repo.list_stops(ride.id)
+        points = [ride.pickup_location, *(GeoPoint(lat=s.latitude, lng=s.longitude) for s in stops)]
+        points.append(dropoff or ride.dropoff_location)
+        distance_km, duration_seconds = Decimal("0"), 0
+        for origin, destination in zip(points, points[1:], strict=False):
+            leg = await self.routing.estimate(origin=origin, destination=destination, profile="palh_vtc")
+            distance_km += _coerce_decimal(leg.distance_km)
+            duration_seconds += int(leg.duration_seconds)
+        estimate = await self._price_route(distance_km, duration_seconds, ride.vehicle_category, ride.comfort_level)
+        ride.estimated_fare = Decimal(estimate["estimated_fare"])
+        ride.distance_km = Decimal(str(estimate["distance_km"]))
+        ride.duration_seconds = int(estimate["duration_seconds"])
+        ride.base_fare = Decimal(estimate["base_fare"])
+        ride.distance_fare = Decimal(estimate["distance_fare"])
+        ride.duration_fare = Decimal(estimate["duration_fare"])
+        ride.surge_multiplier = Decimal(str(estimate["surge_multiplier"]))
+        await self._refresh_driver_share(ride)
+
+    async def live_update_target(self, ride_id: UUID) -> tuple[list[UUID], dict]:
+        """Who a live ride event goes to, and the route figures it carries. No money (ticket 328).
+
+        The recipients come from the ride row, never from the caller: its passenger and its driver.
+        """
+        ride = await self.load_ride(ride_id)
+        users = [ride.passenger_user_id]
+        driver_user_id = await self.ride_repo.driver_user_id(ride.driver_id) if ride.driver_id else None
+        if driver_user_id is not None:
+            users.append(driver_user_id)
+        figures = {
+            "distance_km": float(ride.distance_km) if ride.distance_km is not None else None,
+            "duration_seconds": ride.duration_seconds,
+        }
+        return users, figures
+
     async def _commission_free_supplements_total(self, ride: Ride) -> Decimal:
         items = await self.ride_repo.list_supplements(ride.id)
         return sum(
@@ -1059,20 +1108,10 @@ class RideService:
                 409, "RIDE_NOT_ACTIVE", "La destination ne peut plus etre changee.",
                 {"ride_status": ride.status.value},
             )
-        estimate = await self.estimate_pricing(
-            ride.pickup_location, dropoff, ride.vehicle_category.value, ride.comfort_level.value,
-        )
         previous_fare = ride.estimated_fare
+        await self._reprice_with_stops(ride, dropoff)
         ride.dropoff_location = dropoff
         ride.dropoff_address = _clean_address(dropoff_address)
-        ride.estimated_fare = Decimal(estimate["estimated_fare"])
-        ride.distance_km = Decimal(str(estimate["distance_km"]))
-        ride.duration_seconds = int(estimate["duration_seconds"])
-        ride.base_fare = Decimal(estimate["base_fare"])
-        ride.distance_fare = Decimal(estimate["distance_fare"])
-        ride.duration_fare = Decimal(estimate["duration_fare"])
-        ride.surge_multiplier = Decimal(str(estimate["surge_multiplier"]))
-        await self._refresh_driver_share(ride)
         await self.ride_repo.save(ride)
         # No position in the log: it is the customer's destination.
         log_event(

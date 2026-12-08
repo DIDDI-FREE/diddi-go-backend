@@ -245,7 +245,7 @@ def websocket_spec() -> dict:
         {"ride_id": UUID_EXAMPLE, "dropoff": {"lat": 5.3, "lng": -3.99, "address": "Port-Bouet"},
          "distance_km": 20.0, "duration_seconds": 1800, "at": AT_EXAMPLE},
         "Nouvelle destination de la course ; le prix change, sans montant dans l'événement.",
-        "Sockets abonnés à la course.",
+        "Passager et chauffeur de la course, abonnés ou non, plus les abonnés.",
         "PATCH /v1/rides/{ride_id}/destination par le passager ou un admin.",
         "GET /v1/rides/{ride_id} ; montant serveur faisant foi.",
     )
@@ -260,15 +260,17 @@ def websocket_spec() -> dict:
                 "latitude": {"type": "number"}, "longitude": {"type": "number"},
                 "address": nullable_text, "note": nullable_text, "created_at": nullable_time,
             }),
+            "distance_km": {"type": "number"},
+            "duration_seconds": integer,
             "at": timestamp,
         },
         {"ride_id": UUID_EXAMPLE, "stop": {
             "id": UUID_EXAMPLE, "ride_id": UUID_EXAMPLE, "sequence": 0,
             "latitude": 5.36, "longitude": -4.01, "address": "Plateau",
             "note": None, "created_at": AT_EXAMPLE,
-        }, "at": AT_EXAMPLE},
-        "Escale persistée ; aucun changement automatique du prix.",
-        "Passager, chauffeur et admin abonnés à la course.",
+        }, "distance_km": 6.0, "duration_seconds": 600, "at": AT_EXAMPLE},
+        "Escale persistée ; trajet et prix recalculés, sans montant dans l'événement.",
+        "Passager et chauffeur de la course, abonnés ou non, plus les abonnés.",
         "Après commit de POST /v1/rides/{ride_id}/stops.",
         "GET /v1/rides/{ride_id} ou GET /v1/rides/active/current : liste stops ordonnée.",
     )
@@ -490,14 +492,15 @@ def http_contract(raw: dict, sources: dict | None = None) -> tuple[dict, list[st
                 )
             if path == "/v1/rides/{ride_id}/stops" and method == "post":
                 contract.update({
-                    "roles": "Passager propriétaire, chauffeur affecté ou admin ; JWT utilisateur.",
+                    "roles": "Passager propriétaire ou admin ; JWT utilisateur (le chauffeur reçoit 403, ticket 328).",
                     "state-before-after": "in_progress ou waiting, état inchangé ; ajout d'une escale.",
                     "request": "RideStopCreateRequest ; latitude/longitude obligatoires, address/note facultatifs.",
                     "response": "201 RideStopResponse ; sequence zéro-based attribuée sous verrou de course.",
                     "errors": "403 RIDE_NOT_OWNED_BY_USER, 404 RIDE_NOT_FOUND, 409 RIDE_NOT_ACTIVE, "
                               "422 VALIDATION_ERROR ; erreurs d'authentification communes.",
                     "retry": "Non idempotent : relire stops après timeout avant de décider d'un nouvel ajout.",
-                    "side-effects": "Commit puis ride.stop_added aux abonnés ; aucun recalcul tarifaire automatique.",
+                    "side-effects": "Trajet et prix recalculés avec l'escale, commit, puis ride.stop_added "
+                                    "au passager et au chauffeur de la course.",
                     "dependency-failure": "Erreur DB : rollback ; diffusion WS best effort après commit, "
                                           "récupération par HTTP si notification manquée.",
                 })

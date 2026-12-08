@@ -45,6 +45,28 @@ class StopsRepo(FakeRideRepo):
     async def commit(self):
         self.commits += 1
 
+    async def list_supplements(self, ride_id):
+        return []
+
+    async def driver_user_id(self, driver_profile_id):
+        return DRIVER_USER_ID
+
+
+class Legs:
+    """DiddiMap fake: every leg is 3 km and 300 s."""
+
+    def __init__(self):
+        self.calls = []
+
+    async def estimate(self, origin, destination, profile="palh_vtc"):
+        self.calls.append((origin, destination))
+        return SimpleNamespace(distance_km=3.0, duration_seconds=300)
+
+
+class NoRules:
+    async def find_active(self, city, vehicle_category):
+        return None
+
 
 @pytest.fixture
 def stops_service():
@@ -54,7 +76,7 @@ def stops_service():
     ride.distance_km = Decimal("7")
     ride.actual_distance_km = Decimal("0.1")
     repo = StopsRepo(ride)
-    service = RideService(ride_repo=repo, routing=None, pricing_rules=None, driver_repo=FakeDriverRepo())
+    service = RideService(ride_repo=repo, routing=Legs(), pricing_rules=NoRules(), driver_repo=FakeDriverRepo())
     return service, repo, ride
 
 
@@ -65,18 +87,54 @@ async def add(service, ride, user_id=PASSENGER_ID):
     )
 
 
-@pytest.mark.parametrize("actor", [PASSENGER_ID, DRIVER_USER_ID])
-async def test_participants_add_stops_without_changing_fare(stops_service, actor):
+async def test_passenger_adds_a_stop_and_route_and_fare_are_recomputed(stops_service):
     service, repo, ride = stops_service
-    result = await add(service, ride, actor)
+    result = await add(service, ride, PASSENGER_ID)
     assert result["address"] == "Plateau"
     assert result["sequence"] == 0
     assert repo.commits == 1
-    assert ride.estimated_fare == Decimal("2500")
+    # pickup -> stop -> destination: two legs of 3 km, 300 s
+    assert len(service.routing.calls) == 2
+    assert ride.distance_km == Decimal("6")
+    assert ride.duration_seconds == 600
+    assert ride.estimated_fare != Decimal("2500")
+    assert ride.platform_commission + ride.driver_payout_estimate == ride.estimated_fare
     assert ride.final_fare is None
-    assert ride.distance_km == Decimal("7")
     assert ride.actual_distance_km == Decimal("0.1")
     assert ride.supplements_total == 0
+
+
+async def test_a_second_stop_adds_a_leg_and_raises_the_fare(stops_service):
+    service, _, ride = stops_service
+    await add(service, ride)
+    one_stop_fare = ride.estimated_fare
+    service.routing.calls.clear()
+    await add(service, ride)
+    assert len(service.routing.calls) == 3
+    assert ride.distance_km == Decimal("9")
+    assert ride.estimated_fare > one_stop_fare
+
+
+async def test_the_driver_cannot_add_a_stop(stops_service):
+    service, repo, ride = stops_service
+    with pytest.raises(ApiError) as error:
+        await add(service, ride, DRIVER_USER_ID)
+    assert error.value.status_code == 403
+    assert repo.stops == []
+    assert ride.estimated_fare == Decimal("2500")
+
+
+async def test_stop_is_refused_when_the_route_cannot_be_computed(stops_service):
+    service, _, ride = stops_service
+
+    async def down(*args, **kwargs):
+        raise ApiError(503, "DIDDIMAP_UNAVAILABLE", "down")
+
+    service.routing.estimate = down
+    with pytest.raises(ApiError) as error:
+        await add(service, ride)
+    assert error.value.status_code == 503
+    assert ride.estimated_fare == Decimal("2500")
 
 
 async def test_unrelated_user_cannot_add_stop(stops_service):
@@ -107,7 +165,7 @@ async def test_waiting_ride_accepts_stop(stops_service):
 async def test_detail_and_recovery_return_ordered_stops_for_both_participants(stops_service):
     service, _, ride = stops_service
     first = await add(service, ride)
-    second = await add(service, ride, DRIVER_USER_ID)
+    second = await add(service, ride, PASSENGER_ID)
     for actor, role in [(PASSENGER_ID, "passenger"), (DRIVER_USER_ID, "driver")]:
         detail = await service.get_ride(ride.id, actor_user_id=actor, actor_role=role)
         recovered = await service.get_active_ride(actor_user_id=actor, actor_role=role)
@@ -123,9 +181,11 @@ async def test_http_add_commits_before_broadcast_and_list_contract(stops_service
     app.dependency_overrides[ride_service] = lambda: service
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=PASSENGER_ID, role="user")
 
-    async def after_commit(ride_id, payload):
+    async def after_commit(ride_id, payload, **kwargs):
         assert repo.commits == 1
         assert payload["id"] == str(repo.stops[0].id)
+        assert set(kwargs["user_ids"]) == {PASSENGER_ID, DRIVER_USER_ID}
+        assert kwargs["route"] == {"distance_km": 6.0, "duration_seconds": 600}
 
     broadcast = AsyncMock(side_effect=after_commit)
     monkeypatch.setattr(routes.manager, "broadcast_stop_added", broadcast)
@@ -140,7 +200,7 @@ async def test_http_add_commits_before_broadcast_and_list_contract(stops_service
         assert detail["stops"] == recovery["stops"] == [response.json()]
         history = (await client.get("/v1/rides")).json()
         row = history["data"][0]
-        assert row["planned_distance_km"] == 7
+        assert row["planned_distance_km"] == 6  # recomputed with the stop (ticket 328)
         assert row["actual_distance_km"] == 0.1
         assert row["currency"] == "XOF"
         assert row["pickup_address"] is None
@@ -148,6 +208,28 @@ async def test_http_add_commits_before_broadcast_and_list_contract(stops_service
         bad = await client.post(f"/v1/rides/{ride.id}/stops", json={"address": "text only"})
         assert bad.status_code == 422
         assert broadcast.await_count == 1
+
+
+async def test_event_reaches_both_participants_even_when_not_subscribed():
+    manager = ConnectionManager()
+    passenger_user, driver_user = uuid4(), uuid4()
+    passenger_socket, driver_socket, stranger = AsyncMock(), AsyncMock(), AsyncMock()
+    await manager.connect(passenger_socket, passenger_user)
+    await manager.connect(driver_socket, driver_user)
+    await manager.connect(stranger, uuid4())
+    ride_id = uuid4()
+    manager.subscribe_to_ride(passenger_socket, ride_id)  # subscribed AND addressed: still one message
+    await manager.broadcast_stop_added(
+        ride_id, {"id": "stop-1"}, user_ids=[passenger_user, driver_user],
+        route={"distance_km": 6.0, "duration_seconds": 600},
+    )
+    for socket in (passenger_socket, driver_socket):
+        socket.send_json.assert_awaited_once()
+        event = socket.send_json.call_args.args[0]
+        assert event["event"] == "ride.stop_added"
+        assert event["distance_km"] == 6.0
+        assert "estimated_fare" not in event and "price" not in str(event)
+    stranger.send_json.assert_not_awaited()
 
 
 async def test_event_reaches_both_subscribers_but_not_another_ride():

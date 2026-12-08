@@ -2388,7 +2388,8 @@ paths:
       tags:
       - ride
       summary: Add Ride Stop
-      description: Passenger owner or assigned driver adds a stop; no automatic price change.
+      description: Passenger owner (or admin) adds a stop; the route and the estimated fare are recomputed (ticket
+        328).
       operationId: add_ride_stop_v1_rides__ride_id__stops_post
       security:
       - OAuth2PasswordBearer: []
@@ -2460,14 +2461,15 @@ paths:
       x-contract:
         source: app.openapi() ; opération add_ride_stop_v1_rides__ride_id__stops_post
         purpose: Add Ride Stop
-        roles: Passager propriétaire, chauffeur affecté ou admin ; JWT utilisateur.
+        roles: Passager propriétaire ou admin ; JWT utilisateur (le chauffeur reçoit 403, ticket 328).
         state-before-after: in_progress ou waiting, état inchangé ; ajout d'une escale.
         request: RideStopCreateRequest ; latitude/longitude obligatoires, address/note facultatifs.
         response: 201 RideStopResponse ; sequence zéro-based attribuée sous verrou de course.
         errors: 403 RIDE_NOT_OWNED_BY_USER, 404 RIDE_NOT_FOUND, 409 RIDE_NOT_ACTIVE, 422 VALIDATION_ERROR ; erreurs
           d'authentification communes.
         retry: 'Non idempotent : relire stops après timeout avant de décider d''un nouvel ajout.'
-        side-effects: Commit puis ride.stop_added aux abonnés ; aucun recalcul tarifaire automatique.
+        side-effects: Trajet et prix recalculés avec l'escale, commit, puis ride.stop_added au passager et au chauffeur
+          de la course.
         dependency-failure: 'Erreur DB : rollback ; diffusion WS best effort après commit, récupération par HTTP
           si notification manquée.'
   /v1/rides/{ride_id}/supplements:

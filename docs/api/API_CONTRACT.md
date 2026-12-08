@@ -37,10 +37,12 @@ Un JWT valide ne suffit pas à autoriser l'accès à une course. Un refus d'iden
 
 ### Corrections QA du 13 novembre 2026
 
-- `POST /v1/rides/{ride_id}/stops` accepte le passager propriétaire et le chauffeur
-  affecté (ou admin), en `in_progress` / `waiting`. Réponse 201 typée ; commit avant
-  `ride.stop_added` aux abonnés. Aucun recalcul de prix automatique et pas de rejeu
-  idempotent du POST. Les détails sont dans le [guide passager](../guides/passenger-ride-flow.md#escales).
+- `POST /v1/rides/{ride_id}/stops` accepte le passager propriétaire (ou admin), en
+  `in_progress` / `waiting` ; le chauffeur reçoit `403 RIDE_NOT_OWNED_BY_USER` (ticket 328).
+  Le trajet (départ, escales, destination) et le prix estimé sont recalculés ; si DiddiMap
+  ne répond pas, l'escale est refusée (503). Réponse 201 typée ; commit avant
+  `ride.stop_added` au passager et au chauffeur (abonnés ou non), avec `distance_km` et
+  `duration_seconds`, sans montant. Pas de rejeu idempotent du POST. Les détails sont dans le [guide passager](../guides/passenger-ride-flow.md#escales).
 - Le détail et la récupération de course active renvoient `stops` ordonné, y compris
   une liste vide. Relire HTTP après reconnexion ou réception du signal WebSocket.
 - `GET /v1/rides` expose une réponse typée avec `pickup`, `dropoff`, `currency`,

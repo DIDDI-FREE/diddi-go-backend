@@ -62,10 +62,10 @@ async def test_destination_change_is_pushed_to_the_ride_subscribers(client, pass
 
     pushed = []
 
-    async def capture(ride_id, payload):
-        pushed.append((ride_id, payload))
+    async def capture(sockets, payload):
+        pushed.append((sockets, payload))
 
-    monkeypatch.setattr(manager, "send_to_ride", capture)
+    monkeypatch.setattr(manager, "_fan_out", capture)
     ride_id = await matched_ride(client, passenger, driver)
     pushed.clear()
 
