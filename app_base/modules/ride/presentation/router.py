@@ -55,6 +55,7 @@ from app_base.modules.ride.presentation.schemas import (
     PricingEstimateRequest,
     RideCancelRequest,
     RideCreateRequest,
+    RideDestinationUpdateRequest,
     RideDetailResponse,
     RideEmergencyRequest,
     RideHistoryResponse,
@@ -503,6 +504,26 @@ async def stop_waiting(
     return result
 
 
+@router.patch("/{ride_id}/destination")
+async def change_ride_destination(
+    ride_id: UUID,
+    payload: RideDestinationUpdateRequest,
+    service: RideService = Depends(ride_service),
+    current_user: UserModel = Depends(get_current_user),
+) -> dict:
+    """Passenger owner (or admin) changes the destination; the estimated fare is recomputed from the pickup.
+
+    Answers the ride detail. The discount of an offer keeps its amount (ticket 086, point A).
+    """
+    return await service.change_destination(
+        ride_id,
+        actor_user_id=current_user.id,
+        actor_role=current_user.role,
+        dropoff=GeoPoint(lat=payload.dropoff.lat, lng=payload.dropoff.lng),
+        dropoff_address=payload.dropoff.address,
+    )
+
+
 @router.post("/{ride_id}/stops", status_code=201, response_model=RideStopResponse)
 async def add_ride_stop(
     ride_id: UUID,
@@ -532,7 +553,7 @@ async def add_ride_supplement(
     current_user: UserModel = Depends(get_current_user),
     _driver_profile: DriverProfile | None = Depends(require_business_driver),
 ) -> dict:
-    """Driver adds a commissionable fare supplement mid-ride (SCRUM-524 #2)."""
+    """Driver adds a fare supplement mid-ride (SCRUM-524 #2). Toll and parking bear no commission (ticket 315)."""
     result = await service.add_supplement(
         ride_id,
         actor_user_id=current_user.id,

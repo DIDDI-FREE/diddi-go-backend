@@ -65,6 +65,13 @@ _SUPPLEMENT_FIXED_AMOUNTS = {
     "baggage_large": Decimal("1000"),
 }
 _SUPPLEMENT_OTHER_MAX = Decimal("1000")
+# Passed on to the driver in full: no commission on these (human, 2026-12-08, ticket 315).
+_COMMISSION_FREE_SUPPLEMENTS = frozenset({"toll", "parking"})
+# A destination can be changed from the order until the ride ends (ticket 316).
+_DESTINATION_CHANGE_STATUSES = frozenset({
+    RideStatus.REQUESTED, RideStatus.MATCHED, RideStatus.DRIVER_EN_ROUTE, RideStatus.ARRIVED,
+    RideStatus.IN_PROGRESS, RideStatus.WAITING,
+})
 _SUPPLEMENT_CATALOG = (
     {"type": "toll", "label": "Peage", "amount_xof": 500},
     {"type": "parking", "label": "Parking", "amount_xof": 200},
@@ -604,7 +611,11 @@ class RideService:
         if new_status is RideStatus.COMPLETED:
             ride.completion_reason = ride.completion_reason or "destination_reached"
             base_fare = ride.final_fare or ride.estimated_fare or Decimal("0")
-            _settle_fare(ride, base_fare + ride.pre_ride_wait_fee + ride.waiting_fee + ride.supplements_total)
+            _settle_fare(
+                ride,
+                base_fare + ride.pre_ride_wait_fee + ride.waiting_fee + ride.supplements_total,
+                commission_free=await self._commission_free_supplements_total(ride),
+            )
         await self.ride_repo.save(ride)
         for transition in ride.status_history:
             await self.ride_repo.record_status_transition(transition)
@@ -670,6 +681,7 @@ class RideService:
             ride,
             max(ride.base_fare or _DEFAULT_BASE_FARE, ride.actual_pricing_fare)
             + ride.pre_ride_wait_fee + ride.waiting_fee + ride.supplements_total,
+            commission_free=await self._commission_free_supplements_total(ride),
         )
         ride.completion_reason = "early_stop"
         ride.early_stop_confirmed_at = now
@@ -1010,6 +1022,69 @@ class RideService:
         )
         return _supplement_payload(supplement)
 
+    async def _commission_free_supplements_total(self, ride: Ride) -> Decimal:
+        items = await self.ride_repo.list_supplements(ride.id)
+        return sum(
+            (s.amount for s in items if s.status == "accepted" and s.reason in _COMMISSION_FREE_SUPPLEMENTS),
+            Decimal("0"),
+        )
+
+    async def _refresh_driver_share(self, ride: Ride) -> None:
+        """Commission and driver share of the fare as it stands now, same rule as at the end of the ride.
+
+        The fare itself (`final_fare`) is only set when the ride ends, so it is not touched here.
+        """
+        gross = (ride.final_fare or ride.estimated_fare or Decimal("0")) + (
+            ride.pre_ride_wait_fee + ride.waiting_fee + ride.supplements_total
+        )
+        free = await self._commission_free_supplements_total(ride)
+        ride.platform_commission = _commission(gross, ride.commission_rate, free)
+        ride.driver_payout_estimate = xof(gross) - ride.platform_commission
+
+    async def change_destination(
+        self,
+        ride_id: UUID,
+        *,
+        actor_user_id: UUID,
+        actor_role: str,
+        dropoff: GeoPoint,
+        dropoff_address: str | None,
+    ) -> dict:
+        """The passenger moves the destination; the price is estimated again from the pickup (ticket 316)."""
+        ride = await self.load_ride(ride_id)
+        if actor_role != "admin" and ride.passenger_user_id != actor_user_id:
+            raise ApiError(403, "RIDE_NOT_OWNED_BY_USER", "Seul le passager peut changer la destination.")
+        if ride.status not in _DESTINATION_CHANGE_STATUSES:
+            raise ApiError(
+                409, "RIDE_NOT_ACTIVE", "La destination ne peut plus etre changee.",
+                {"ride_status": ride.status.value},
+            )
+        estimate = await self.estimate_pricing(
+            ride.pickup_location, dropoff, ride.vehicle_category.value, ride.comfort_level.value,
+        )
+        previous_fare = ride.estimated_fare
+        ride.dropoff_location = dropoff
+        ride.dropoff_address = _clean_address(dropoff_address)
+        ride.estimated_fare = Decimal(estimate["estimated_fare"])
+        ride.distance_km = Decimal(str(estimate["distance_km"]))
+        ride.duration_seconds = int(estimate["duration_seconds"])
+        ride.base_fare = Decimal(estimate["base_fare"])
+        ride.distance_fare = Decimal(estimate["distance_fare"])
+        ride.duration_fare = Decimal(estimate["duration_fare"])
+        ride.surge_multiplier = Decimal(str(estimate["surge_multiplier"]))
+        await self._refresh_driver_share(ride)
+        await self.ride_repo.save(ride)
+        # No position in the log: it is the customer's destination.
+        log_event(
+            "ride.destination.changed", ride_id=ride.id, actor_user_id=actor_user_id,
+            ride_status=ride.status.value, previous_fare=previous_fare, new_fare=ride.estimated_fare,
+        )
+        return await self._detail_payload(
+            ride,
+            driver=await self._driver_payload(ride),
+            viewer_role="admin" if actor_role == "admin" else "passenger",
+        )
+
     async def list_supplements(self, ride_id: UUID, *, actor_user_id: UUID, actor_role: str) -> dict:
         ride = await self.load_ride(ride_id)
         is_participant = ride.passenger_user_id == actor_user_id or await self._is_assigned_driver(
@@ -1055,6 +1130,7 @@ class RideService:
         supplement.decided_at = datetime.now(UTC)
         await self.ride_repo.save_supplement(supplement)
         ride.supplements_total = xof(await self.ride_repo.accepted_supplements_total(ride.id))
+        await self._refresh_driver_share(ride)
         await self.ride_repo.save(ride)
         log_event(
             "ride.supplement.decided",
@@ -1784,13 +1860,20 @@ def _point_payload(point: GeoPoint | None, address: str | None) -> dict:
     }
 
 
-def _settle_fare(ride: Ride, gross_fare: Decimal) -> None:
+def _commission(gross_fare: Decimal, rate: Decimal, commission_free: Decimal) -> Decimal:
+    """Commission of a fare, whole francs. `commission_free` (toll, parking) is not in the base."""
+    base = max(xof(gross_fare) - xof(commission_free), Decimal("0"))
+    return xof(base * rate)
+
+
+def _settle_fare(ride: Ride, gross_fare: Decimal, *, commission_free: Decimal = Decimal("0")) -> None:
     """Final fare, commission and driver share of a finished ride, in whole francs.
 
     The driver share is the fare minus the commission, so the three always add up.
+    Toll and parking supplements (`commission_free`) are paid out without commission (ticket 315).
     """
     ride.final_fare = xof(gross_fare)
-    ride.platform_commission = xof(ride.final_fare * ride.commission_rate)
+    ride.platform_commission = _commission(ride.final_fare, ride.commission_rate, commission_free)
     ride.driver_payout_estimate = ride.final_fare - ride.platform_commission
 
 
