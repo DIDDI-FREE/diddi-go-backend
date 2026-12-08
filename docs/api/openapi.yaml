@@ -2323,7 +2323,9 @@ paths:
         pickup.
 
 
-        Answers the ride detail. The discount of an offer keeps its amount (ticket 086, point A).'
+        Answers the ride detail and tells the subscribers (`ride.destination_changed`). The discount of an
+
+        offer keeps its amount (ticket 086, point A).'
       operationId: change_ride_destination_v1_rides__ride_id__destination_patch
       security:
       - OAuth2PasswordBearer: []

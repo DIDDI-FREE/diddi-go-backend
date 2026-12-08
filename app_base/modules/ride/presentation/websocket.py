@@ -184,6 +184,13 @@ class ConnectionManager:
             {"event": "ride.supplement_changed", "supplement": payload, "at": _now_iso()},
         )
 
+    async def broadcast_destination_changed(self, ride_id: UUID, payload: dict[str, Any]) -> None:
+        """New destination of the ride (ticket 316). No money here: the app re-reads the ride for the price."""
+        await self.send_to_ride(
+            ride_id,
+            {"event": "ride.destination_changed", "ride_id": str(ride_id), **payload, "at": _now_iso()},
+        )
+
     async def broadcast_stop_added(self, ride_id: UUID, payload: dict[str, Any]) -> None:
         await self.send_to_ride(
             ride_id,
