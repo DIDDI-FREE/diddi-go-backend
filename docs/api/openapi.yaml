@@ -2314,6 +2314,73 @@ paths:
         retry: UNKNOWN — ne pas supposer une idempotence métier.
         side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
         dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
+  /v1/rides/{ride_id}/destination:
+    patch:
+      tags:
+      - ride
+      summary: Change Ride Destination
+      description: 'Passenger owner (or admin) changes the destination; the estimated fare is recomputed from the
+        pickup.
+
+
+        Answers the ride detail. The discount of an offer keeps its amount (ticket 086, point A).'
+      operationId: change_ride_destination_v1_rides__ride_id__destination_patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: ride_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Ride Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RideDestinationUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Change Ride Destination V1 Rides  Ride Id  Destination Patch
+        '422':
+          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelope'
+              examples:
+                validation:
+                  summary: Exemple synthétique de validation locale
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: La requête est invalide.
+                      details:
+                        violations:
+                        - loc:
+                          - query
+                          - q
+                          msg: Field required
+                          type: missing
+      x-contract:
+        source: app.openapi() ; opération change_ride_destination_v1_rides__ride_id__destination_patch
+        purpose: Change Ride Destination
+        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
+        state-before-after: UNKNOWN — vérifier la précondition et la transition de cette opération.
+        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
+        response: UNKNOWN — champs de succès non spécifiés.
+        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
+        retry: UNKNOWN — ne pas supposer une idempotence métier.
+        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
+        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
   /v1/rides/{ride_id}/stops:
     post:
       tags:
@@ -2406,7 +2473,8 @@ paths:
       tags:
       - ride
       summary: Add Ride Supplement
-      description: 'Driver adds a commissionable fare supplement mid-ride (SCRUM-524 #2).'
+      description: 'Driver adds a fare supplement mid-ride (SCRUM-524 #2). Toll and parking bear no commission (ticket
+        315).'
       operationId: add_ride_supplement_v1_rides__ride_id__supplements_post
       security:
       - OAuth2PasswordBearer: []
@@ -13861,6 +13929,14 @@ components:
       required:
       - quote_id
       title: RideCreateRequest
+    RideDestinationUpdateRequest:
+      properties:
+        dropoff:
+          $ref: '#/components/schemas/PointPayload'
+      type: object
+      required:
+      - dropoff
+      title: RideDestinationUpdateRequest
     RideDetailResponse:
       properties:
         id:

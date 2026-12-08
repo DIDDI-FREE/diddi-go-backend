@@ -64,7 +64,8 @@ Les erreurs indiquées sont les principales erreurs connues, pas une liste exhau
 | `POST /v1/rides/{ride_id}/waiting/stop` | Chauffeur affecté/admin | `in_progress`, montant d'attente calculé | Relire la course ; une reprise via `PATCH /status` est refusée |
 | `POST /v1/rides/{ride_id}/location-samples` | Chauffeur affecté ; 1 à 120 points | Trace durable, `accepted_samples`, `batch_id`, `replayed` | Même corps et même UUID : rejeu ; corps différent : `409 GPS_BATCH_IDEMPOTENCY_CONFLICT` |
 | `POST /v1/rides/{ride_id}/supplements` | Chauffeur affecté/admin | Proposition `pending`, sans facturation immédiate | Aucun identifiant client de déduplication documenté |
-| `POST /v1/rides/{ride_id}/supplements/{supplement_id}/decision` | Passager propriétaire/admin ; course in_progress ou waiting | `accepted` ou `disputed` ; seules les lignes acceptées modifient le total | Même décision idempotente tant que la course est active ; changement terminal : `409 SUPPLEMENT_ALREADY_DECIDED` |
+| `PATCH /v1/rides/{ride_id}/destination` | Passager propriétaire/admin ; course `requested` à `waiting` (sinon `409 RIDE_NOT_ACTIVE`) | Corps `{dropoff: {lat, lng, address}}`. Le prix estimé est recalculé du départ vers la nouvelle destination ; la remise d'une offre garde son montant. Répond le détail de la course. Le chauffeur n'est pas prévenu en direct : il relit la course | Même corps rejoué : même résultat |
+| `POST /v1/rides/{ride_id}/supplements/{supplement_id}/decision` | Passager propriétaire/admin ; course in_progress ou waiting | `accepted` ou `disputed` ; seules les lignes acceptées modifient le total, la commission et le gain net du chauffeur (péage et parking sans commission) | Même décision idempotente tant que la course est active ; changement terminal : `409 SUPPLEMENT_ALREADY_DECIDED` |
 | `PATCH /v1/rides/{ride_id}/status` | Chauffeur affecté/admin, transition autorisée | Fin normale via `completed`, calcul du prix | Répéter `completed` retourne la course déjà terminée ; ne pas utiliser cette route pour contourner `/start` |
 | `POST /v1/rides/{ride_id}/cancel` | Participant/admin, course non terminale | Statut d'annulation passager ou chauffeur selon acteur/motif | Déjà annulée : `409 RIDE_ALREADY_CANCELLED` ; relire la course |
 | `POST /v1/rides/{ride_id}/emergency` | Participant autorisé ; quota respecté | Alerte persistée puis résultats de notification | `429 EMERGENCY_RATE_LIMITED`, `details.retry_after_seconds` ; pas de garantie de livraison de tous les canaux |
@@ -428,7 +429,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 ## Inventaire HTTP
 
 <!-- generated:http-inventory:start -->
-152 chemins ; 166 opérations HTTP.
+153 chemins ; 167 opérations HTTP.
 
 | Méthode | Chemin | Opération | Réponses documentées |
 |---|---|---|---|
@@ -580,6 +581,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 | POST | `/v1/rides/{ride_id}/arrive` | Mark Driver Arrived | 200, 422 |
 | POST | `/v1/rides/{ride_id}/cancel` | Cancel Ride | 200, 422 |
 | POST | `/v1/rides/{ride_id}/decline` | Decline Ride | 200, 422 |
+| PATCH | `/v1/rides/{ride_id}/destination` | Change Ride Destination | 200, 422 |
 | POST | `/v1/rides/{ride_id}/early-stop/confirm` | Confirm Early Stop | 200, 403, 404, 409, 422, 503 |
 | POST | `/v1/rides/{ride_id}/early-stop/request` | Request Early Stop | 200, 403, 404, 409, 422, 503 |
 | POST | `/v1/rides/{ride_id}/emergency` | Request Emergency | 200, 422 |
