@@ -250,6 +250,17 @@ def websocket_spec() -> dict:
         "GET /v1/rides/{ride_id} ; montant serveur faisant foi.",
     )
     add(
+        "WalletChanged",
+        "wallet.changed",
+        "send",
+        {"reason": {"type": "string", "enum": ["ride_completed", "cash_confirmed"]}, "at": timestamp},
+        {"reason": "cash_confirmed", "at": AT_EXAMPLE},
+        "Le solde du portefeuille chauffeur a bougé ; aucun montant dans l'événement.",
+        "Tous les sockets du chauffeur concerné, abonnés à une course ou non.",
+        "Après la fin de course par le chauffeur ou la confirmation d'encaissement espèces.",
+        "GET /v1/drivers/me/wallet ; montant serveur faisant foi.",
+    )
+    add(
         "RideStopAdded",
         "ride.stop_added",
         "send",

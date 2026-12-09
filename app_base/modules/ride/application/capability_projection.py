@@ -61,6 +61,7 @@ class DriverCapabilityProjectionDispatcher:
         now = datetime.now(UTC)
         events = await self.repository.list_due(now=now, limit=batch_size)
         retries: Counter[str] = Counter()
+        delivered: Counter[str] = Counter()
         for event in events:
             try:
                 await self.client.send_driver_status(event)
@@ -112,13 +113,14 @@ class DriverCapabilityProjectionDispatcher:
                 continue
             await self.repository.mark_succeeded(event, now=now)
             increment("diddigo_capability_projection_events_total", {"result": "succeeded"})
+            delivered[event.operational_status] += 1
+        if delivered:
+            # One line per batch, not per event (ticket 340): the per-event detail is in the table.
             log_event(
                 "identity.capability.projection.delivered",
-                user_id=event.user_id,
-                event_id=event.event_id,
-                projection_version=event.projection_version,
-                attempt=event.attempts + 1,
-                operational_status=event.operational_status,
+                delivered=sum(delivered.values()),
+                batch=len(events),
+                by_operational_status=dict(delivered),
             )
         if retries:
             log_event(

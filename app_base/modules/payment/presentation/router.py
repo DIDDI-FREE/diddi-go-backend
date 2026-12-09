@@ -45,6 +45,7 @@ from app_base.modules.payment.presentation.schemas import (
     PaymentPreparationRequest,
 )
 from app_base.modules.ride.domain.entities import DriverProfile
+from app_base.modules.ride.presentation.websocket import manager
 
 router = APIRouter(prefix="/payments", tags=["payment"])
 passenger_debt_router = APIRouter(prefix="/passenger/debts", tags=["passenger-debts"])
@@ -82,11 +83,13 @@ async def confirm_cash(
 ) -> dict:
     if driver_profile is None:
         raise ApiError(403, "DRIVER_PROFILE_REQUIRED", "Un profil chauffeur est requis pour encaisser.")
-    return await service.confirm_cash(
+    result = await service.confirm_cash(
         ride_id,
         Decimal(payload.amount_collected),
         collected_by=driver_profile.id,
     )
+    await manager.broadcast_wallet_changed(current_user.id, "cash_confirmed")
+    return result
 
 
 @router.get("/{ride_id}")
