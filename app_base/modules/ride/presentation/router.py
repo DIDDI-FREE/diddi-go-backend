@@ -379,6 +379,8 @@ async def update_status(
         # Ride is over: the driver returns to the matching pool.
         await matching.release_driver(await service.load_ride(ride_id))
     await manager.broadcast_status_changed(ride_id, new_status.value)
+    if new_status is RideStatus.COMPLETED and _driver_profile is not None:
+        await manager.broadcast_wallet_changed(current_user.id, "ride_completed")
     return result
 
 
@@ -430,6 +432,8 @@ async def confirm_early_stop(
     )
     await matching.release_driver(await service.load_ride(ride_id))
     await manager.broadcast_status_changed(ride_id, RideStatus.COMPLETED.value)
+    if _driver_profile is not None:
+        await manager.broadcast_wallet_changed(current_user.id, "ride_completed")
     return result
 
 

@@ -31,6 +31,8 @@ channels:
         $ref: '#/components/messages/RideWaitingChanged'
       RideDestinationChanged:
         $ref: '#/components/messages/RideDestinationChanged'
+      WalletChanged:
+        $ref: '#/components/messages/WalletChanged'
       RideStopAdded:
         $ref: '#/components/messages/RideStopAdded'
       RideSupplementChanged:
@@ -121,6 +123,13 @@ operations:
     messages:
     - $ref: '#/channels/session/messages/RideDestinationChanged'
     summary: Nouvelle destination de la course ; le prix change, sans montant dans l'événement.
+  WalletChanged:
+    action: send
+    channel:
+      $ref: '#/channels/session'
+    messages:
+    - $ref: '#/channels/session/messages/WalletChanged'
+    summary: Le solde du portefeuille chauffeur a bougé ; aucun montant dans l'événement.
   RideStopAdded:
     action: send
     channel:
@@ -370,6 +379,26 @@ components:
         roles: Passager et chauffeur de la course, abonnés ou non, plus les abonnés.
         trigger: PATCH /v1/rides/{ride_id}/destination par le passager ou un admin.
         recovery: GET /v1/rides/{ride_id} ; montant serveur faisant foi.
+        delivery: Best effort, sans replay, rétention ni accusé de réception métier serveur→client.
+        ordering: Pas de séquence globale ; ne pas déduire un ordre métier de at.
+        errors: Messages Error ; aucun ACK d'une notification serveur n'est attendu.
+    WalletChanged:
+      name: WalletChanged
+      title: wallet.changed
+      contentType: application/json
+      description: Le solde du portefeuille chauffeur a bougé ; aucun montant dans l'événement.
+      payload:
+        $ref: '#/components/schemas/WalletChanged'
+      examples:
+      - name: exemple
+        payload:
+          event: wallet.changed
+          reason: cash_confirmed
+          at: '2026-10-15T10:00:00Z'
+      x-contract:
+        roles: Tous les sockets du chauffeur concerné, abonnés à une course ou non.
+        trigger: Après la fin de course par le chauffeur ou la confirmation d'encaissement espèces.
+        recovery: GET /v1/drivers/me/wallet ; montant serveur faisant foi.
         delivery: Best effort, sans replay, rétention ni accusé de réception métier serveur→client.
         ordering: Pas de séquence globale ; ne pas déduire un ordre métier de at.
         errors: Messages Error ; aucun ACK d'une notification serveur n'est attendu.
@@ -715,6 +744,22 @@ components:
       - dropoff
       - distance_km
       - duration_seconds
+      - at
+    WalletChanged:
+      type: object
+      properties:
+        event:
+          type: string
+          const: wallet.changed
+        reason:
+          type: string
+          enum:
+          - ride_completed
+          - cash_confirmed
+        at: *id003
+      required:
+      - event
+      - reason
       - at
     RideStopAdded:
       type: object

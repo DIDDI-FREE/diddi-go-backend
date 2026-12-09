@@ -8,6 +8,7 @@ DiddiFreeID accepts it; a refusal (4xx) is kept and alerted, never resent.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -57,6 +58,7 @@ class DriverAccessStatusDispatcher:
             return 0
         now = datetime.now(UTC)
         delivered = 0
+        by_status: Counter[str] = Counter()
         for event in await self.repository.list_due(now=now, limit=batch_size):
             if await self.repository.has_waiting_before(event):
                 continue
@@ -83,8 +85,8 @@ class DriverAccessStatusDispatcher:
                 continue
             await self.repository.mark_delivered(event, now=now)
             delivered += 1
-            log_event(
-                "identity.driver_access.delivered", user_id=event.user_id, event_id=event.event_id,
-                access_status=event.access_status, source=event.source,
-            )
+            by_status[event.access_status] += 1
+        if delivered:
+            # One line per batch, not per event (ticket 340).
+            log_event("identity.driver_access.delivered", delivered=delivered, by_access_status=dict(by_status))
         return delivered

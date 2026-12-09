@@ -224,6 +224,10 @@ class ConnectionManager:
             {"event": "ride.stop_added", "ride_id": str(ride_id), "stop": payload, **(route or {}), "at": _now_iso()},
         )
 
+    async def broadcast_wallet_changed(self, user_id: UUID, reason: str) -> None:
+        """The driver's wallet moved (ticket 340). No amount here: the app re-reads `GET /v1/drivers/me/wallet`."""
+        await self.send_to_user(user_id, {"event": "wallet.changed", "reason": reason, "at": _now_iso()})
+
 
 manager = ConnectionManager()
 
