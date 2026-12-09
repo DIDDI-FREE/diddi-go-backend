@@ -241,7 +241,9 @@ class RideHistoryItemResponse(BaseModel):
     completion_reason: str | None = None
     final_fare: int | None = None
     currency: str
+    requested_at: datetime | None = None
     completed_at: datetime | None = None
+    cancelled_at: datetime | None = None
     pickup_address: str | None = None
     dropoff_address: str | None = None
     pickup: RidePointResponse
