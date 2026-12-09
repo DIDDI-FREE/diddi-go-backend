@@ -226,6 +226,14 @@ class DriverService:
         profile = await self.driver_repo.find_by_id(driver_id)
         if profile is None:
             raise ApiError(404, "DRIVER_PROFILE_NOT_FOUND", "Aucun profil chauffeur pour cet identifiant.")
+        if profile.kyc_status is KycStatus.REJECTED:
+            # Ticket 343: a rejected dossier is approved only after the driver resubmitted it
+            # (which puts it back to pending_verification), never by a stale or double click.
+            raise ApiError(
+                409,
+                "KYC_REJECTED_NOT_RESUBMITTED",
+                "Le KYC est rejeté : le chauffeur doit renvoyer son dossier avant approbation.",
+            )
         _ensure_kyc_documents_complete(profile)
         now = datetime.now(UTC)
         decisions = documents or [
@@ -547,6 +555,13 @@ class DriverService:
         documents: list[dict] | None = None,
     ) -> dict:
         vehicle = await self._require_vehicle(vehicle_id)
+        if vehicle.verification_status is VehicleVerificationStatus.REJECTED:
+            # Ticket 343: same rule as the KYC, and the rejection reasons are not overwritten.
+            raise ApiError(
+                409,
+                "VEHICLE_REJECTED_NOT_RESUBMITTED",
+                "Le véhicule est rejeté : le chauffeur doit le renvoyer avant approbation.",
+            )
         _ensure_vehicle_kyv_documents_complete(vehicle)
         now = datetime.now(UTC)
         decisions = documents or [

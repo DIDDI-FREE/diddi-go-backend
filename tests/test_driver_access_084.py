@@ -63,11 +63,14 @@ def _statuses(access: MemoryAccessRepo) -> list[tuple[str, str]]:
 @pytest.mark.asyncio
 async def test_approval_enables_rejection_of_an_active_driver_suspends_reapproval_enables() -> None:
     service, access = _service()
-    created = await service.create_profile(user_id=uuid4(), license_number="CI-1", **full_kyc_documents())
+    user_id = uuid4()
+    created = await service.create_profile(user_id=user_id, license_number="CI-1", **full_kyc_documents())
     driver_id = UUID(created["id"])
 
     await service.approve_kyc(driver_id=driver_id, reviewed_by_user_id=uuid4())
     await service.reject_kyc(driver_id=driver_id, reviewed_by_user_id=uuid4(), documents=REJECTION)
+    # Ticket 343: a rejected dossier is approved again only after the driver resubmitted it.
+    await service.resubmit_kyc(user_id=user_id, license_document_file_id=uuid4())
     await service.approve_kyc(driver_id=driver_id, reviewed_by_user_id=uuid4())
 
     assert _statuses(access) == [
