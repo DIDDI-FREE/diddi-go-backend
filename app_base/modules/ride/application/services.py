@@ -1032,15 +1032,36 @@ class RideService:
         return _supplement_payload(supplement)
 
     async def _reprice_with_stops(self, ride: Ride, dropoff: GeoPoint | None = None) -> None:
-        """Route and estimated fare again: pickup, the stops in order, then the destination (ticket 328).
+        """Route and estimated fare again (tickets 328, 334).
 
-        DiddiMap answers one leg at a time, so the legs are added up. The whole route is priced, not
-        what is left of it, like the first estimate. A Rewards discount keeps its amount (ticket 086).
+        Before the trip starts: pickup, the stops in order, the destination. During the trip: what was
+        already driven (distance from the GPS trace, time without the paid waiting) plus what remains,
+        from the last known position through the stops not yet reached to the destination. DiddiMap
+        answers one leg at a time, so the legs are added up. Without a GPS trace the whole route is
+        priced from the pickup. A Rewards discount keeps its amount (ticket 086).
         """
         stops = await self.ride_repo.list_stops(ride.id)
-        points = [ride.pickup_location, *(GeoPoint(lat=s.latitude, lng=s.longitude) for s in stops)]
+        origin_point = ride.pickup_location
+        distance_km, duration_seconds = Decimal("0"), 0  # the part already driven
+        if ride.status in {RideStatus.IN_PROGRESS, RideStatus.WAITING} and ride.started_at is not None:
+            trace = [
+                point for point in await self.ride_repo.list_route_points(ride.id)
+                if point.recorded_at >= ride.started_at
+            ]
+            if trace:
+                distance_km = sum(
+                    (
+                        Decimal(str(_distance_meters(previous.location, current.location) / 1000))
+                        for previous, current in zip(trace, trace[1:], strict=False)
+                    ),
+                    Decimal("0"),
+                )
+                elapsed = int((datetime.now(UTC) - ride.started_at).total_seconds())
+                duration_seconds = max(0, elapsed - ride.waiting_duration_seconds)  # waiting is billed apart
+                origin_point = trace[-1].location
+                stops = [stop for stop in stops if not _stop_reached(stop, trace)]
+        points = [origin_point, *(GeoPoint(lat=s.latitude, lng=s.longitude) for s in stops)]
         points.append(dropoff or ride.dropoff_location)
-        distance_km, duration_seconds = Decimal("0"), 0
         for origin, destination in zip(points, points[1:], strict=False):
             leg = await self.routing.estimate(origin=origin, destination=destination, profile="palh_vtc")
             distance_km += _coerce_decimal(leg.distance_km)
@@ -1897,6 +1918,19 @@ def _point_payload(point: GeoPoint | None, address: str | None) -> dict:
         "lng": point.lng if point else None,
         "address": _clean_address(address),
     }
+
+
+_STOP_REACHED_METERS = 100.0
+
+
+def _stop_reached(stop: RideStop, trace: list) -> bool:
+    """A stop is behind the driver once a GPS point recorded after it was added is within 100 m of it."""
+    place = GeoPoint(lat=stop.latitude, lng=stop.longitude)
+    return any(
+        (stop.created_at is None or point.recorded_at >= stop.created_at)
+        and _distance_meters(point.location, place) <= _STOP_REACHED_METERS
+        for point in trace
+    )
 
 
 def _commission(gross_fare: Decimal, rate: Decimal, commission_free: Decimal) -> Decimal:
