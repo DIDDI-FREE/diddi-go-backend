@@ -35,11 +35,15 @@ from app_base.modules.payment.application.rewards_reservations import WORKER_NAM
 from app_base.modules.payment.application.rewards_reservations import rewards_reservations_loop
 from app_base.modules.payment.infra.diddipay_client import DiddiPayClient
 from app_base.modules.ride.application.capability_projection_worker import capability_projection_loop
+from app_base.modules.ride.application.geoactivity import configure as geoactivity_configure
+from app_base.modules.ride.application.geoactivity_worker import WORKER_NAME as GEOACTIVITY_WORKER
+from app_base.modules.ride.application.geoactivity_worker import geoactivity_loop
 from app_base.modules.ride.infra.diddifiles_client import DiddiFilesClient
 from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
 from app_base.modules.ride.infra.driver_location import RedisDriverLocationService
 from app_base.modules.ride.infra.fissa_retention_worker import WORKER_NAME as FISSA_RETENTION_WORKER
 from app_base.modules.ride.infra.fissa_retention_worker import fissa_retention_loop
+from app_base.modules.ride.infra.geoactivity_store import RedisGeoActivityStore, create_stream_client
 from app_base.modules.ride.infra.identity_capability_client import IdentityCapabilityClient
 from app_base.modules.ride.infra.routing_client import DiddiMapRoutingClient
 
@@ -137,6 +141,32 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             name="capability-projection",
         )
 
+    # Ticket 372: demand / supply batches for the DiddiMap heatmap. Off by default.
+    app.state.geoactivity_task = None
+    app.state.geoactivity_stream_redis = None
+    register_worker(GEOACTIVITY_WORKER, settings.geoactivity_enabled)
+    geoactivity_configure(enabled=settings.geoactivity_enabled, window_seconds=settings.geoactivity_window_seconds)
+    if settings.geoactivity_enabled:
+        if not settings.geoactivity_redis_url:
+            raise RuntimeError("GEOACTIVITY_ENABLED is true but GEOACTIVITY_REDIS_URL is not set")
+        app.state.geoactivity_stream_redis = create_stream_client(
+            settings.geoactivity_redis_url, timeout_seconds=settings.geoactivity_send_timeout_seconds
+        )
+        app.state.geoactivity_task = asyncio.create_task(
+            geoactivity_loop(
+                RedisGeoActivityStore(
+                    state=app.state.redis,
+                    stream=app.state.geoactivity_stream_redis,
+                    stream_name=settings.geoactivity_stream,
+                    locations=app.state.driver_locations,
+                    send_timeout_seconds=settings.geoactivity_send_timeout_seconds,
+                ),
+                window_seconds=settings.geoactivity_window_seconds,
+                grace_seconds=settings.geoactivity_flush_grace_seconds,
+            ),
+            name=GEOACTIVITY_WORKER,
+        )
+
     logger.info(
         "lifespan startup complete (redis=%s, diddimap=%s, payment_reconciliation=%s, capability_projection=%s)",
         settings.redis_url,
@@ -160,6 +190,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.fissa_retention_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await app.state.fissa_retention_task
+        geoactivity_task: asyncio.Task | None = app.state.geoactivity_task
+        if geoactivity_task is not None:
+            geoactivity_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await geoactivity_task
+        if app.state.geoactivity_stream_redis is not None:
+            await app.state.geoactivity_stream_redis.aclose()
         capability_task: asyncio.Task | None = app.state.capability_projection_task
         if capability_task is not None:
             capability_task.cancel()

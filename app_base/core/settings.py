@@ -166,6 +166,23 @@ class Settings(BaseSettings):
     capability_projection_retry_base_seconds: int = Field(default=5, ge=1, le=300)
     capability_projection_retry_max_seconds: int = Field(default=300, ge=5, le=86400)
 
+    # Ticket 372: activity batches (demand / supply per H3 cell) for the DiddiMap heatmap, sent to
+    # the shared Redis. Off by default. Cells and counts only: no user id, no coordinates.
+    geoactivity_enabled: bool = Field(default=False, validation_alias=AliasChoices("GEOACTIVITY_ENABLED"))
+    geoactivity_window_seconds: int = Field(
+        default=60, ge=10, le=3600, validation_alias=AliasChoices("GEOACTIVITY_WINDOW_SECONDS")
+    )
+    geoactivity_redis_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("GEOACTIVITY_REDIS_URL", "DIDDI_GEOACTIVITY_REDIS_URL"),
+    )
+    geoactivity_stream: str = Field(
+        default="diddigo.geoactivity.v1", validation_alias=AliasChoices("GEOACTIVITY_STREAM")
+    )
+    # Wait after a window ends so every instance has pushed its own counts before one sends the batch.
+    geoactivity_flush_grace_seconds: int = Field(default=5, ge=1, le=60)
+    geoactivity_send_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+
     push_enabled: bool = False
     fcm_project_id: str | None = None
     fcm_service_account_json: str | None = None

@@ -237,6 +237,26 @@ class RedisDriverLocationService:
             result[user_id] = GeoPoint(lat=float(lat), lng=float(lng))
         return result
 
+    async def available_positions(self) -> list[tuple[float, float]]:
+        """(lat, lng) of every driver present and available right now (ticket 372, heatmap supply).
+
+        Same two markers as matching. Reads the whole GEO set: fine for the driver counts we have
+        today, to revisit if it grows to tens of thousands. Coordinates never leave the caller.
+        """
+        members = [m if isinstance(m, str) else m.decode() for m in await self.redis.zrange(POSITIONS_KEY, 0, -1)]
+        if not members:
+            return []
+        pipe = self.redis.pipeline()
+        for member in members:
+            pipe.exists(f"{SEEN_KEY_PREFIX}{member}")
+            pipe.exists(f"{AVAILABLE_KEY_PREFIX}{member}")
+        flags = await pipe.execute()
+        ready = [member for index, member in enumerate(members) if flags[index * 2] and flags[index * 2 + 1]]
+        if not ready:
+            return []
+        positions = await self.redis.geopos(POSITIONS_KEY, *ready)
+        return [(float(lat), float(lng)) for position in positions if position is not None for lng, lat in [position]]
+
     async def go_offline(self, driver_id: UUID) -> None:
         """Drop a driver from matching immediately (app closed, shift ended).
 

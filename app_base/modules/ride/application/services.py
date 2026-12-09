@@ -20,6 +20,7 @@ from app_base.core.settings import settings
 from app_base.modules.auth.domain.interfaces import UserRepository
 from app_base.modules.payment.domain.interfaces import PaymentRepository
 from app_base.modules.ride.application.emergency_notifications import EmergencyNotificationService
+from app_base.modules.ride.application.geoactivity import record_ride_requested
 from app_base.modules.ride.application.priority_service import PriorityLedger
 from app_base.modules.ride.domain.entities import (
     VALID_CANCEL_REASONS,
@@ -339,6 +340,8 @@ class RideService:
             requested_at=now,
         )
         await self.ride_repo.save(ride)
+        # Ticket 372: heatmap demand, one in-memory increment; never raises.
+        record_ride_requested(quote.pickup_location.lat, quote.pickup_location.lng)
         await self.quote_repo.consume(quote, ride_id=ride.id, consumed_at=now)
         if (
             self.diddirewards is not None
