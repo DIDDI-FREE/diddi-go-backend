@@ -263,7 +263,7 @@ class DriverWalletService:
             raise ApiError(
                 422,
                 "INVALID_WITHDRAWAL_AMOUNT",
-                f"Le montant doit etre un entier XOF superieur ou egal au minimum de {xof_int(minimum)} XOF.",
+                f"Le montant doit être un entier en XOF, supérieur ou égal au minimum de {xof_int(minimum)} XOF.",
                 {"minimum_amount": xof_int(minimum), "currency": "XOF"},
             )
         if amount <= fees:

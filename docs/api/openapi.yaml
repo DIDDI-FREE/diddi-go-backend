@@ -14181,12 +14181,24 @@ components:
         currency:
           type: string
           title: Currency
+        requested_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Requested At
         completed_at:
           anyOf:
           - type: string
             format: date-time
           - type: 'null'
           title: Completed At
+        cancelled_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Cancelled At
         pickup_address:
           anyOf:
           - type: string

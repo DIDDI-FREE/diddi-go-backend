@@ -269,6 +269,15 @@ async def test_cancel_sets_cancelled_by_passenger(client, passenger, driver) -> 
     assert r.json()["cancelled_at"].endswith("Z")
 
 
+async def test_history_shows_cancellation_date(client, passenger, driver) -> None:
+    ride_id = await create_ride(client, passenger)
+    await client.post(f"/v1/rides/{ride_id}/cancel", json={"reason": "passenger_changed_mind"}, headers=passenger)
+    item = next(i for i in (await client.get("/v1/rides", headers=passenger)).json()["data"] if i["id"] == ride_id)
+    assert item["cancelled_at"].endswith("Z")
+    assert item["requested_at"].endswith("Z")
+    assert item["completed_at"] is None
+
+
 async def test_cancel_rejects_unknown_reason(client, passenger, driver) -> None:
     ride_id = await create_ride(client, passenger)
     r = await client.post(
