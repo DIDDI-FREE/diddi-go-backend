@@ -9,7 +9,7 @@ It does NOT own identity (DiddiFreeID), payment execution (DiddiPay), maps/routi
 
 ## 2. Stack
 - Language: Python >= 3.11 (`pyproject.toml`).
-- Framework: FastAPI + uvicorn, one process, modular monolith (`app_base/main.py`).
+- Framework: FastAPI + uvicorn, one process, modular monolith (`app_base/main.py`). FastAPI is pinned `<0.166` in `pyproject.toml` (ticket 351, PM decision 2026-12-09: 0.166 / Starlette 1.10 loses the router prefix in `scope["route"].path`). Locked today: FastAPI 0.140.8, Starlette 1.3.1. Docker (`uv sync --frozen`) and CI (`uv sync --frozen --all-groups`) install from `uv.lock`. Lifting the pin is a PM decision.
 - Database: PostgreSQL 16 + PostGIS (`postgis/postgis:16-3.4-alpine`), SQLAlchemy 2 async + asyncpg, GeoAlchemy2.
 - Migrations: Alembic (`alembic/`), run at container start (`docker/start.sh`).
 - Redis 7: driver locations, ride offers, idempotency stores, payment return contexts, caches, (the Rewards Redis stream is no longer written: facts protocol).
