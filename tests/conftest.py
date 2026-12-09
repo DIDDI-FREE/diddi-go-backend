@@ -177,6 +177,7 @@ async def client(database) -> AsyncIterator[httpx.AsyncClient]:  # noqa: F821
         from app_base.core.settings import settings
         from app_base.modules.payment.infra.diddipay_client import DiddiPayClient
         from app_base.modules.ride.infra.diddifiles_client import DiddiFilesClient
+        from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
         from app_base.modules.ride.infra.driver_location import RedisDriverLocationService
 
         app.state.redis = create_redis_pool(settings.redis_url)
@@ -194,6 +195,8 @@ async def client(database) -> AsyncIterator[httpx.AsyncClient]:  # noqa: F821
             identity_base_url=None,
             client_secret=None,
         )
+        # Same as the real lifespan: bare client, off unless DIDDI_REWARDS_ENABLED (ticket 336).
+        app.state.diddirewards = DiddiRewardsClient()
         app.state.driver_locations = RedisDriverLocationService(redis=app.state.redis)
         try:
             yield c
