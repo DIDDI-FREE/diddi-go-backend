@@ -140,8 +140,12 @@ itinéraire avec les escales dans l'ordre. Cet événement suit la diffusion exi
 du processus, sans replay ni garantie push en arrière-plan. Après reconnexion,
 relire le HTTP ; un événement manqué ne fait pas perdre l'escale enregistrée.
 
-**Prix : ajouter une escale recalcule la distance, la durée et le prix estimé** sur tout
-le trajet (départ, escales dans l'ordre, destination), tronçon par tronçon (ticket 328).
+**Prix : ajouter une escale ou changer la destination recalcule la distance, la durée et
+le prix estimé**, tronçon par tronçon (tickets 328, 334). Avant le départ : départ, escales
+dans l'ordre, destination. Pendant la course : la partie déjà parcourue (distance de la trace
+GPS, durée hors attente payante) plus ce qui reste, de la dernière position connue aux escales
+pas encore atteintes (à moins de 100 m d'un point GPS) puis à la destination. Sans trace GPS,
+tout le trajet est tarifé depuis le départ.
 La fin normale part de ce prix, augmenté des attentes effectivement comptabilisées et des
 suppléments acceptés. Une remise d'offre garde son montant. Une escale n'est pas
 automatiquement une attente payante.
