@@ -211,8 +211,10 @@ async def resubmit_vehicle_kyv(
     payload: VehicleKyvResubmitRequest,
     service: DriverService = Depends(driver_service),
     current_user: UserModel = Depends(get_current_active_user),
-    _driver_profile: DriverProfile | None = Depends(require_business_driver),
 ) -> dict:
+    # No `require_business_driver` here (ticket 401): a driver whose KYC is rejected or waiting must be
+    # able to resubmit a rejected vehicle. The service checks the profile exists and owns the vehicle;
+    # going online still needs an active profile AND an active vehicle (`driver_online_eligibility`).
     return await service.resubmit_vehicle_kyv(
         vehicle_id,
         user_id=current_user.id,

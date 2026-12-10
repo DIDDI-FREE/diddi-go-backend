@@ -198,7 +198,7 @@ async def require_business_driver(
         raise ApiError(
             403,
             "DRIVER_NOT_VERIFIED",
-            "Votre profil chauffeur n'est pas encore validÃ©.",
+            "Votre profil chauffeur n'est pas encore validé.",
             {"status": profile.status.value},
         )
     return profile

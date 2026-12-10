@@ -837,7 +837,7 @@ class DriverService:
             raise ApiError(
                 403,
                 ErrorCode.VEHICLE_NOT_VERIFIED,
-                "Votre vehicule n'est pas encore valide.",
+                "Votre véhicule n'est pas encore validé.",
                 {"vehicle_id": str(vehicle.id), "status": vehicle.verification_status.value},
             )
         return profile, vehicle
