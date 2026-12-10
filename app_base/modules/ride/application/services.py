@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -57,6 +58,7 @@ logger = logging.getLogger("uvicorn.error")
 _DEFAULT_BASE_FARE = Decimal("250")
 _DEFAULT_PRICE_PER_KM = Decimal("240")
 _DEFAULT_PRICE_PER_MIN = Decimal("0")
+_ADDRESS_PRECISIONS = frozenset({"address", "street", "landmark"})  # ticket 398
 _SURGE_CAP = SURGE_CAP  # ticket 393: the cap lives in ride/domain/surge.py
 _SHARE_TOKEN_BYTES = 24
 _SHARE_TTL_HOURS = 24
@@ -115,6 +117,8 @@ class RideService:
     diddirewards: DiddiRewardsClient | None = None
     # Ticket 393: SURGE_MULTIPLIER_OVERRIDE, set by the dependency builders (not read from settings here).
     surge_override: Decimal | None = None
+    # Ticket 398: fill a missing quote address from DiddiMap (set by the dependency builder).
+    reverse_geocoding: bool = False
 
     async def _record_priority_outcome(self, ride: Ride) -> None:
         """Append the terminal-ride priority fact (SCRUM-63). No-op unless a
@@ -160,6 +164,17 @@ class RideService:
         )
         return _pricing_response(distance_km, duration_seconds, pricing, surge_multiplier, comfort)
 
+    async def _address_or_lookup(self, point: GeoPoint, address: str | None) -> str | None:
+        """The address the app sent, else (switch on) DiddiMap's address for the point when it is
+        precise enough, else None. Never raises: an address is optional (ticket 398)."""
+        cleaned = _clean_address(address)
+        if cleaned is not None or not self.reverse_geocoding:
+            return cleaned
+        found = await self.routing.reverse_geocode(point)
+        if found is None or found.precision not in _ADDRESS_PRECISIONS:
+            return None
+        return _clean_address(found.formatted)
+
     async def create_quote(
         self,
         *,
@@ -179,14 +194,18 @@ class RideService:
         category = _vehicle_category(vehicle_category)
         comfort = _comfort_level(comfort_level)
         estimate = await self.estimate_pricing(pickup, dropoff, vehicle_category, comfort_level)
+        pickup_address, dropoff_address = await asyncio.gather(
+            self._address_or_lookup(pickup, pickup_address),
+            self._address_or_lookup(dropoff, dropoff_address),
+        )
         now = datetime.now(UTC)
         quote = RideQuote(
             id=RideQuote.new_id(),
             passenger_user_id=passenger_user_id,
             pickup_location=pickup,
-            pickup_address=_clean_address(pickup_address),
+            pickup_address=pickup_address,
             dropoff_location=dropoff,
-            dropoff_address=_clean_address(dropoff_address),
+            dropoff_address=dropoff_address,
             vehicle_category=category,
             comfort_level=comfort,
             estimated_fare=Decimal(estimate["estimated_fare"]),

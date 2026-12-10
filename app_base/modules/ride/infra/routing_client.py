@@ -29,6 +29,12 @@ logger = logging.getLogger(__name__)
 # supports "car", so we translate until it exposes a dedicated VTC profile.
 DEFAULT_PROFILE = "palh_vtc"
 DEFAULT_TIMEOUT_SECONDS = 3.0
+# Ticket 398: an address is optional, so waiting for it must stay short.
+REVERSE_GEOCODE_TIMEOUT_SECONDS = 1.5
+ROUTE_READ_SCOPE = "diddimap:routes:read"
+PLACES_READ_SCOPE = "diddimap:places:read"
+TRACE_WRITE_SCOPE = "diddimap:map-traces:write"
+TRACE_ANALYZE_SCOPE = "diddimap:map-traces:analyze"
 # Scope names are the ones DiddiFreeID grants (ticket 396, 2026-12-10).
 ROUTE_READ_SCOPE = "diddimap:routing:read"
 # Ticket 395 (DiddiMap tickets 380 and 387): `traffic=true` needs this scope and `X-Client-ID`.
@@ -60,6 +66,12 @@ class RouteEstimateResult:
 class GeocodeResultItem:
     label: str
     point: _GeoPoint
+
+
+@dataclass(frozen=True)
+class ReverseAddressResult:
+    formatted: str
+    precision: str
 
 
 @dataclass(frozen=True)
@@ -602,6 +614,35 @@ class DiddiMapRoutingClient:
 
         logger.error("DiddiMap route returned unrecognised payload: %r", payload)
         raise ApiError(502, "DIDDIMAP_INVALID_RESPONSE", "Format route DiddiMap non reconnu.")
+
+    async def reverse_geocode(self, point: _GeoPoint) -> ReverseAddressResult | None:
+        """The address of a point (DiddiMap ticket 389, public endpoint, no token), or None.
+
+        An address is optional data: any failure (network, timeout, bad answer) is logged and
+        answered with None, never raised, so it can never block a quote.
+        """
+        started = time.perf_counter()
+        try:
+            response = await self._http().get(
+                "/api/v1/geocoding/reverse",
+                params={"lat": str(point.lat), "lng": str(point.lng), "radius_m": "100", "limit": "1"},
+                timeout=REVERSE_GEOCODE_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            address = response.json().get("address")
+            formatted = str(address.get("formatted") or "").strip()
+            precision = str(address.get("precision") or "none")
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError) as exc:
+            log_event(
+                "diddimap.reverse_geocode.failed",
+                level="warning",
+                duration_ms=_duration_ms(started),
+                error_type=type(exc).__name__,
+            )
+            return None
+        if not formatted:
+            return None
+        return ReverseAddressResult(formatted=formatted, precision=precision)
 
     @staticmethod
     def _parse_geocode(payload: object) -> list[GeocodeResultItem]:

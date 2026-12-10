@@ -57,6 +57,9 @@ class FakeDiddiMap:
 
         return RouteEstimateResult(distance_km=11.876, duration_seconds=983)
 
+    async def reverse_geocode(self, point):
+        return None  # no address known: tests that need one stub it
+
     async def geocode(self, query, bias=None, limit=None):
         from app_base.shared_kernel.types import GeoPoint
 
