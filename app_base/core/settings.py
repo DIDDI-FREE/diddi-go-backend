@@ -102,6 +102,10 @@ class Settings(BaseSettings):
     diddimap_service_client_secret: str | None = None
     diddimap_service_audience: str = "diddimap"
     diddimap_service_token_url: str | None = None
+    # Ticket 398: fill a missing quote address with DiddiMap's reverse geocoding (public endpoint).
+    diddimap_reverse_geocoding_enabled: bool = Field(
+        default=True, validation_alias=AliasChoices("DIDDIMAP_REVERSE_GEOCODING_ENABLED")
+    )
     map_provider: str = "diddimap"
 
     # Dispatch ranking (SCRUM-63 / UC-283): among the nearest-first eligible

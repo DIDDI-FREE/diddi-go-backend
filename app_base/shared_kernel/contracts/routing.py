@@ -17,6 +17,11 @@ class GeocodeResult(Protocol):
     point: GeoPoint
 
 
+class ReverseAddress(Protocol):
+    formatted: str
+    precision: str  # address | street | landmark | zone | none
+
+
 class RouteTracePoint(Protocol):
     location: GeoPoint
     recorded_at: datetime
@@ -46,6 +51,10 @@ class MapProvider(Protocol):
         bias: GeoPoint | None = None,
         limit: int | None = None,
     ) -> list[GeocodeResult]: ...
+
+    async def reverse_geocode(self, point: GeoPoint) -> ReverseAddress | None:
+        """The address of a point, or None when unknown or unavailable. Never raises."""
+        ...
 
 
 class TraceProvider(Protocol):

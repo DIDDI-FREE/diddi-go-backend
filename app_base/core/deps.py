@@ -355,6 +355,7 @@ async def ride_service(
         payment_repo=payment_repo_dep,
         diddirewards=diddirewards,
         surge_override=settings.surge_multiplier_override,
+        reverse_geocoding=settings.diddimap_reverse_geocoding_enabled,
     )
 
 
