@@ -91,7 +91,7 @@ async def test_s2s_route_requests_scoped_token_and_caches_it() -> None:
                 "client_id": ["diddigo-staging"],
                 "client_secret": ["client-secret"],
                 "audience": ["diddimap"],
-                "scope": ["diddimap:routes:read"],
+                "scope": ["diddimap:routing:read"],
             }
             return httpx.Response(200, json={"access_token": "short-lived-token", "expires_in": 600})
         assert request.headers["authorization"] == "Bearer short-lived-token"
@@ -123,7 +123,7 @@ async def test_s2s_tokens_are_cached_separately_by_scope() -> None:
     await client.geocode("Plateau")
     await client.estimate(ORIGIN, DESTINATION)
 
-    assert requested_scopes == ["diddimap:routes:read", "diddimap:places:read"]
+    assert requested_scopes == ["diddimap:routing:read", "diddimap:geocoding:read"]
 
 
 @pytest.mark.unit

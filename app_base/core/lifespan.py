@@ -72,6 +72,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         service_client_secret=settings.diddimap_service_client_secret,
         service_audience=settings.diddimap_service_audience,
         service_token_url=settings.diddimap_service_token_url,
+        traffic_enabled=settings.diddimap_traffic_enabled,
+        traffic_scope=settings.diddimap_traffic_scope,
     )
     if settings.map_provider.strip().lower() != "diddimap":
         raise RuntimeError(f"Unsupported MAP_PROVIDER: {settings.map_provider}")
