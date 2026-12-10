@@ -163,6 +163,17 @@ async def test_two_instances_send_one_batch_with_the_counts_of_both() -> None:
     assert sent[0]["data"]["items"][0]["count"] == 2
 
 
+async def test_empty_window_sends_nothing_and_logs_no_batch_sent(caplog) -> None:
+    store = FakeStore()
+    flusher = GeoActivityFlusher(store, counter=DemandCounter(), window_seconds=60, grace_seconds=5)
+
+    with caplog.at_level("INFO", logger="diddigo"):
+        await flusher.tick(T0 + timedelta(seconds=66), request_id="run")
+
+    assert store.published == []
+    assert "geo_activity.batch_sent" not in caplog.text
+
+
 async def test_redis_down_drops_the_batch_and_never_raises(caplog) -> None:
     counter, store = DemandCounter(), FakeStore(fail_publish=True)
     flusher = GeoActivityFlusher(store, counter=counter, window_seconds=60, grace_seconds=5)
