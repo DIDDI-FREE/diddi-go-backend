@@ -20,6 +20,20 @@ class PaymentReturnContext:
     payment_intent_id: UUID
 
 
+def return_fields(return_target: str | None, callback_url: str | None, token: str | None) -> dict[str, str | None]:
+    """Return fields of a DiddiPay payment intent (ticket 403).
+
+    With a ``return_target``, DiddiPay owns the URL and gives back our token as
+    ``?return_context=``; the legacy ``callback_url`` is not sent (refused in production).
+    """
+    if return_target:
+        fields: dict[str, str | None] = {"return_target": return_target}
+        if token:
+            fields["return_context"] = token
+        return fields
+    return {"callback_url": callback_url}
+
+
 class PaymentReturnContextStore:
     def __init__(self, redis: Redis, *, ttl_seconds: int = 900) -> None:
         self._redis = redis

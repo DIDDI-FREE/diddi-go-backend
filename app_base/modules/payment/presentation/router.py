@@ -452,6 +452,7 @@ async def payment_browser_return(
     trxref: str | None = None,
     reference: str | None = None,
     context: str | None = None,
+    return_context: str | None = None,
     contexts: PaymentReturnContextStore = Depends(payment_return_context_store),
 ) -> str:
     """Browser landing page after provider checkout.
@@ -461,7 +462,8 @@ async def payment_browser_return(
     so the application must still poll DiddiGo for the authoritative status.
     """
     expected_surface = "pro" if request.url.path == "/wallet/return" else "consumer"
-    verified = await contexts.consume(context, expected_surface=expected_surface) if context else None
+    token = return_context or context  # DiddiPay return_target gives ?return_context=, legacy callback_url ?context=
+    verified = await contexts.consume(token, expected_surface=expected_surface) if token else None
     escaped_reference = (reference or trxref or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     title = "Retour paiement DiddiGo" if verified else "Lien de retour invalide"
     message = (
