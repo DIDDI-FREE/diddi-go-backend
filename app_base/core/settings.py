@@ -102,6 +102,12 @@ class Settings(BaseSettings):
     diddimap_service_client_secret: str | None = None
     diddimap_service_audience: str = "diddimap"
     diddimap_service_token_url: str | None = None
+    # Ticket 395: ask DiddiMap for the traffic time (`traffic=true`) and use it for the ETA and the
+    # price. Off by default. Needs the service-token flow and the scope below (DiddiMap ticket 387).
+    diddimap_traffic_enabled: bool = Field(default=False, validation_alias=AliasChoices("DIDDIMAP_TRAFFIC_ENABLED"))
+    diddimap_traffic_scope: str = Field(
+        default="diddimap:routing:read", validation_alias=AliasChoices("DIDDIMAP_TRAFFIC_SCOPE")
+    )
     map_provider: str = "diddimap"
 
     # Dispatch ranking (SCRUM-63 / UC-283): among the nearest-first eligible

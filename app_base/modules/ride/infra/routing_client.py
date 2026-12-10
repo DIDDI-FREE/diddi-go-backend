@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -29,16 +29,27 @@ logger = logging.getLogger(__name__)
 # supports "car", so we translate until it exposes a dedicated VTC profile.
 DEFAULT_PROFILE = "palh_vtc"
 DEFAULT_TIMEOUT_SECONDS = 3.0
-ROUTE_READ_SCOPE = "diddimap:routes:read"
-PLACES_READ_SCOPE = "diddimap:places:read"
-TRACE_WRITE_SCOPE = "diddimap:map-traces:write"
-TRACE_ANALYZE_SCOPE = "diddimap:map-traces:analyze"
+# Scope names are the ones DiddiFreeID grants (ticket 396, 2026-12-10).
+ROUTE_READ_SCOPE = "diddimap:routing:read"
+# Ticket 395 (DiddiMap tickets 380 and 387): `traffic=true` needs this scope and `X-Client-ID`.
+TRAFFIC_SCOPE = "diddimap:routing:read"
+# After a refused or failed traffic call, stop asking for traffic this long (plain routes still work).
+_TRAFFIC_BACKOFF_SECONDS = 60
+PLACES_READ_SCOPE = "diddimap:geocoding:read"
+TRACE_WRITE_SCOPE = "diddimap:traces:write"
+# No separate analyze scope exists (ticket 396): the analyze call uses the traces write scope.
+TRACE_ANALYZE_SCOPE = TRACE_WRITE_SCOPE
 
 
 @dataclass(frozen=True)
 class RouteEstimateResult:
+    """`duration_seconds` is what callers price and rank with: the traffic time when DiddiMap gave
+    one (`traffic_status == "ok"`), the normal time otherwise."""
+
     distance_km: float
     duration_seconds: int
+    normal_duration_seconds: int | None = None
+    traffic_status: str = "not_requested"  # not_requested | ok | unavailable
 
     @property
     def is_usable(self) -> bool:
@@ -63,6 +74,14 @@ class RouteTraceAnalysisResult:
     usable_points_count: int | None = None
 
 
+class _TrafficRefusedError(Exception):
+    """DiddiMap answered 401/403 to a traffic request (token missing, wrong scope or inactive)."""
+
+    def __init__(self, status_code: int) -> None:
+        super().__init__(f"traffic refused: {status_code}")
+        self.status_code = status_code
+
+
 @dataclass
 class DiddiMapRoutingClient:
     base_url: str
@@ -73,6 +92,9 @@ class DiddiMapRoutingClient:
     service_audience: str = "diddimap"
     service_token_url: str | None = None
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    traffic_enabled: bool = False
+    traffic_scope: str = TRAFFIC_SCOPE
+    _traffic_suspended_until: float = field(default=0.0, init=False, repr=False)
     _client: httpx.AsyncClient | None = field(default=None, init=False, repr=False)
     _service_tokens: dict[str, tuple[str, float]] = field(default_factory=dict, init=False, repr=False)
     _token_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
@@ -174,13 +196,62 @@ class DiddiMapRoutingClient:
             "start": {"lat": origin.lat, "lng": origin.lng},
             "end": {"lat": destination.lat, "lng": destination.lng},
         }
+        if self.traffic_enabled and time.monotonic() >= self._traffic_suspended_until:
+            result = await self._estimate_with_traffic(request_payload)
+            if result is not None:
+                return result
+        payload = await self._post_route(request_payload, await self._auth_headers(ROUTE_READ_SCOPE))
+        return self._parse_route(payload)
+
+    async def _estimate_with_traffic(self, request_payload: dict) -> RouteEstimateResult | None:
+        """The route with its traffic time, or None when traffic cannot be had right now (token
+        failed, refused): the caller then asks for the plain route. Never invents a time."""
+        try:
+            headers = await self._auth_headers(self.traffic_scope)
+            payload = await self._post_route({**request_payload, "traffic": True}, headers)
+        except _TrafficRefusedError as exc:
+            self._suspend_traffic(f"refused_{exc.status_code}")
+            return None
+        except ApiError as exc:
+            if exc.code != ErrorCode.DIDDIMAP_AUTHENTICATION_FAILED:
+                raise
+            self._suspend_traffic("token_failed")
+            return None
+        return self._with_traffic(self._parse_route(payload), payload)
+
+    def _suspend_traffic(self, reason: str) -> None:
+        self._traffic_suspended_until = time.monotonic() + _TRAFFIC_BACKOFF_SECONDS
+        log_event(
+            "diddimap.traffic.unavailable",
+            level="warning",
+            reason=reason,
+            retry_after_seconds=_TRAFFIC_BACKOFF_SECONDS,
+        )
+
+    @staticmethod
+    def _with_traffic(result: RouteEstimateResult, payload: object) -> RouteEstimateResult:
+        data = payload if isinstance(payload, dict) else {}
+        traffic_duration = data.get("traffic_duration_s")
+        if data.get("traffic_status") == "ok" and isinstance(traffic_duration, int | float) and traffic_duration > 0:
+            return replace(
+                result,
+                duration_seconds=int(traffic_duration),
+                normal_duration_seconds=result.duration_seconds,
+                traffic_status="ok",
+            )
+        log_event(
+            "diddimap.traffic.unavailable",
+            level="warning",
+            reason=str(data.get("traffic_status") or "missing"),
+        )
+        return replace(result, traffic_status="unavailable")
+
+    async def _post_route(self, request_payload: dict, headers: dict[str, str]) -> object:
         started = time.perf_counter()
         try:
-            response = await self._http().post(
-                "/api/v1/route",
-                json=request_payload,
-                headers=await self._auth_headers(ROUTE_READ_SCOPE),
-            )
+            response = await self._http().post("/api/v1/route", json=request_payload, headers=headers)
+            if request_payload.get("traffic") and response.status_code in (401, 403):
+                raise _TrafficRefusedError(response.status_code)
             response.raise_for_status()
             payload = response.json()
         except httpx.HTTPError as exc:
@@ -214,8 +285,9 @@ class DiddiMapRoutingClient:
             duration_ms=_duration_ms(started),
             distance_km=result.distance_km,
             duration_seconds=result.duration_seconds,
+            traffic_requested=bool(request_payload.get("traffic")),
         )
-        return result
+        return payload
 
     async def geocode(
         self,
