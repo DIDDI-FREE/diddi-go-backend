@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -180,6 +180,96 @@ class Settings(BaseSettings):
     @classmethod
     def _empty_surge_override_means_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
+
+    # Ticket 408: VTC pricing policy for Abidjan (decision 2026-12-10). Off by default: until
+    # PRICING_V2_ENABLED=true the old rule (stored pricing rule) prices every quote. Every number is
+    # a variable; a bad value stops the app at startup. Money in whole francs.
+    pricing_v2_enabled: bool = Field(default=False, validation_alias=AliasChoices("PRICING_V2_ENABLED"))
+    pricing_pickup_fee_xof: Decimal = Field(
+        default=Decimal("350"),
+        validation_alias=AliasChoices("PRICING_PICKUP_FEE_XOF"), ge=Decimal("0"), le=Decimal("100000")
+    )
+    pricing_tier1_upto_km: Decimal = Field(
+        default=Decimal("12"),
+        validation_alias=AliasChoices("PRICING_TIER1_UPTO_KM"), gt=Decimal("0"), le=Decimal("1000")
+    )
+    pricing_tier1_per_km_xof: Decimal = Field(
+        default=Decimal("160"),
+        validation_alias=AliasChoices("PRICING_TIER1_PER_KM_XOF"), ge=Decimal("0"), le=Decimal("100000")
+    )
+    pricing_tier2_upto_km: Decimal = Field(
+        default=Decimal("20"),
+        validation_alias=AliasChoices("PRICING_TIER2_UPTO_KM"), gt=Decimal("0"), le=Decimal("1000")
+    )
+    pricing_tier2_per_km_xof: Decimal = Field(
+        default=Decimal("130"),
+        validation_alias=AliasChoices("PRICING_TIER2_PER_KM_XOF"), ge=Decimal("0"), le=Decimal("100000")
+    )
+    pricing_tier3_per_km_xof: Decimal = Field(
+        default=Decimal("105"),
+        validation_alias=AliasChoices("PRICING_TIER3_PER_KM_XOF"), ge=Decimal("0"), le=Decimal("100000")
+    )
+    pricing_per_minute_xof: Decimal = Field(
+        default=Decimal("30"),
+        validation_alias=AliasChoices("PRICING_PER_MINUTE_XOF"), ge=Decimal("0"), le=Decimal("100000")
+    )
+    pricing_minimum_fare_xof: Decimal = Field(
+        default=Decimal("1200"),
+        validation_alias=AliasChoices("PRICING_MINIMUM_FARE_XOF"), ge=Decimal("0"), le=Decimal("1000000")
+    )
+    pricing_comfort_multiplier_standard: Decimal = Field(
+        default=Decimal("1.00"),
+        validation_alias=AliasChoices("PRICING_COMFORT_MULTIPLIER_STANDARD"), ge=Decimal("1"), le=Decimal("3")
+    )
+    pricing_comfort_multiplier_comfort: Decimal = Field(
+        default=Decimal("1.15"),
+        validation_alias=AliasChoices("PRICING_COMFORT_MULTIPLIER_COMFORT"), ge=Decimal("1"), le=Decimal("3")
+    )
+    pricing_comfort_multiplier_premium: Decimal = Field(
+        default=Decimal("1.30"),
+        validation_alias=AliasChoices("PRICING_COMFORT_MULTIPLIER_PREMIUM"), ge=Decimal("1"), le=Decimal("3")
+    )
+    pricing_traffic_ratio_medium: Decimal = Field(
+        default=Decimal("1.6"),
+        validation_alias=AliasChoices("PRICING_TRAFFIC_RATIO_MEDIUM"), gt=Decimal("1"), le=Decimal("10")
+    )
+    pricing_traffic_ratio_high: Decimal = Field(
+        default=Decimal("2.1"),
+        validation_alias=AliasChoices("PRICING_TRAFFIC_RATIO_HIGH"), gt=Decimal("1"), le=Decimal("10")
+    )
+    pricing_traffic_multiplier_medium: Decimal = Field(
+        default=Decimal("1.10"),
+        validation_alias=AliasChoices("PRICING_TRAFFIC_MULTIPLIER_MEDIUM"), ge=Decimal("1"), le=Decimal("3")
+    )
+    pricing_traffic_multiplier_high: Decimal = Field(
+        default=Decimal("1.20"),
+        validation_alias=AliasChoices("PRICING_TRAFFIC_MULTIPLIER_HIGH"), ge=Decimal("1"), le=Decimal("3")
+    )
+    pricing_surge_cap: Decimal = Field(
+        default=Decimal("1.60"), validation_alias=AliasChoices("PRICING_SURGE_CAP"), ge=Decimal("1"), le=Decimal("3")
+    )
+    pricing_toll_fixed_xof: Decimal = Field(
+        default=Decimal("500"),
+        validation_alias=AliasChoices("PRICING_TOLL_FIXED_XOF"), ge=Decimal("0"), le=Decimal("100000")
+    )
+
+    @model_validator(mode="after")
+    def _check_pricing_policy(self) -> Settings:
+        """Cross checks of the PRICING_* values: a typo stops the app instead of mispricing rides."""
+        if self.pricing_tier1_upto_km >= self.pricing_tier2_upto_km:
+            raise ValueError("PRICING_TIER1_UPTO_KM must be below PRICING_TIER2_UPTO_KM.")
+        if self.pricing_traffic_ratio_medium >= self.pricing_traffic_ratio_high:
+            raise ValueError("PRICING_TRAFFIC_RATIO_MEDIUM must be below PRICING_TRAFFIC_RATIO_HIGH.")
+        if self.pricing_traffic_multiplier_medium > self.pricing_traffic_multiplier_high:
+            raise ValueError("PRICING_TRAFFIC_MULTIPLIER_MEDIUM must not exceed PRICING_TRAFFIC_MULTIPLIER_HIGH.")
+        for name in (
+            "pricing_pickup_fee_xof", "pricing_tier1_per_km_xof", "pricing_tier2_per_km_xof",
+            "pricing_tier3_per_km_xof", "pricing_per_minute_xof", "pricing_minimum_fare_xof",
+            "pricing_toll_fixed_xof",
+        ):
+            if getattr(self, name) != getattr(self, name).to_integral_value():
+                raise ValueError(f"{name.upper()} must be a whole number of francs.")
+        return self
 
     capability_projection_enabled: bool = True
     capability_projection_delivery_interval_seconds: int = Field(default=5, ge=1, le=300)
