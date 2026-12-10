@@ -1721,6 +1721,22 @@ def _json_default(value: object) -> str:
     return str(value)
 
 
+def _early_stop_measured(ride: Ride) -> bool:
+    return ride.completion_reason == "early_stop" and ride.actual_distance_km is not None
+
+
+def _shown_distance_km(ride: Ride) -> float | None:
+    """After an early stop the distance driven is shown, not the planned one (ticket 455)."""
+    value = ride.actual_distance_km if _early_stop_measured(ride) else ride.distance_km
+    return float(value) if value is not None else None
+
+
+def _shown_duration_seconds(ride: Ride) -> int | None:
+    if _early_stop_measured(ride) and ride.actual_duration_seconds is not None:
+        return ride.actual_duration_seconds
+    return ride.duration_seconds
+
+
 def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -> dict:
     money_visible = _money_visible(ride, viewer_role)
     analytics_visible = viewer_role == "admin"
@@ -1748,8 +1764,8 @@ def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -
             "offer": ride.rewards_offer if viewer_role in {"admin", "passenger"} else None,
         },
         "currency": ride.currency,
-        "distance_km": float(ride.distance_km) if ride.distance_km is not None else None,
-        "duration_seconds": ride.duration_seconds,
+        "distance_km": _shown_distance_km(ride),
+        "duration_seconds": _shown_duration_seconds(ride),
         "pricing": {
             "base_fare": xof_int(ride.base_fare) if money_visible and ride.base_fare is not None else None,
             "distance_fare": xof_int(ride.distance_fare) if money_visible and ride.distance_fare is not None else None,
