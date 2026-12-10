@@ -222,6 +222,14 @@ class PricingRuleRepository(Protocol):
         at time `as_of` (defaults to now). None if no rule has been seeded yet."""
         ...
 
+    async def list_active(self, as_of: datetime | None = None) -> list[PricingRule]:
+        """The rule in force for every city / category (ticket 393)."""
+        ...
+
+    async def update_surge(self, rule_id: UUID, surge_multiplier: Decimal) -> None:
+        """Change the surge multiplier of one rule (ticket 393). Caller commits."""
+        ...
+
     async def list_by_kyc_status(
         self,
         statuses: list[str],

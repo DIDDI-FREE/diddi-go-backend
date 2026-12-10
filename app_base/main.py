@@ -45,6 +45,7 @@ from app_base.modules.ride.presentation.driver_router import router as driver_ro
 from app_base.modules.ride.presentation.fissa_internal_router import router as fissa_internal_router
 from app_base.modules.ride.presentation.fissa_router import router as fissa_router
 from app_base.modules.ride.presentation.kyc_internal_router import router as kyc_internal_router
+from app_base.modules.ride.presentation.pricing_admin_router import router as pricing_admin_router
 from app_base.modules.ride.presentation.rewards_router import driver_bonuses_router
 from app_base.modules.ride.presentation.rewards_router import router as me_offers_router
 from app_base.modules.ride.presentation.router import places_router
@@ -93,6 +94,7 @@ app.include_router(support_context_router)
 app.include_router(driver_internal_router)
 app.include_router(kyc_internal_router)
 app.include_router(dispatch_admin_router)
+app.include_router(pricing_admin_router)
 app.include_router(fissa_internal_router)
 app.include_router(partner_internal_router)
 app.include_router(driver_router, prefix="/v1")

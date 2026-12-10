@@ -4859,6 +4859,160 @@ paths:
         retry: UNKNOWN — ne pas supposer une idempotence métier.
         side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
         dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
+  /internal/v1/admin/pricing/surge:
+    get:
+      tags:
+      - internal-pricing-admin
+      summary: Get Surge
+      operationId: get_surge_internal_v1_admin_pricing_surge_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: X-Client-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Client-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SurgeOverview'
+        '422':
+          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelope'
+              examples:
+                validation:
+                  summary: Exemple synthétique de validation locale
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: La requête est invalide.
+                      details:
+                        violations:
+                        - loc:
+                          - query
+                          - q
+                          msg: Field required
+                          type: missing
+      x-contract:
+        source: app.openapi() ; opération get_surge_internal_v1_admin_pricing_surge_get
+        purpose: Get Surge
+        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
+        state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
+        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
+        response: Schémas ci-dessus.
+        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
+        retry: Lecture à renouveler ; consommation des contextes de retour à vérifier.
+        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
+        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
+    put:
+      tags:
+      - internal-pricing-admin
+      summary: Put Surge
+      operationId: put_surge_internal_v1_admin_pricing_surge_put
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: X-Request-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,128}$
+          title: X-Request-Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 160
+          title: Idempotency-Key
+      - name: X-Client-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Client-Id
+      - name: X-Backoffice-Actor
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          description: Identifiant DiddiFreeID canonique de l'operateur Backoffice authentifie.
+          title: X-Backoffice-Actor
+        description: Identifiant DiddiFreeID canonique de l'operateur Backoffice authentifie.
+      - name: X-User-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          description: Alias legacy de X-Backoffice-Actor, conserve pendant la migration Backoffice.
+          deprecated: true
+          title: X-User-Id
+        description: Alias legacy de X-Backoffice-Actor, conserve pendant la migration Backoffice.
+        deprecated: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SurgeUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SurgeRuleView'
+        '422':
+          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelope'
+              examples:
+                validation:
+                  summary: Exemple synthétique de validation locale
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: La requête est invalide.
+                      details:
+                        violations:
+                        - loc:
+                          - query
+                          - q
+                          msg: Field required
+                          type: missing
+      x-contract:
+        source: app.openapi() ; opération put_surge_internal_v1_admin_pricing_surge_put
+        purpose: Put Surge
+        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
+        state-before-after: UNKNOWN — vérifier la précondition et la transition de cette opération.
+        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
+        response: Schémas ci-dessus.
+        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
+        retry: UNKNOWN — ne pas supposer une idempotence métier.
+        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
+        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
   /internal/v1/fissa/funnel:
     get:
       tags:
@@ -11007,7 +11161,7 @@ paths:
                 type: object
                 title: Response Health Health Get
       x-contract:
-        source: app_base/main.py:112
+        source: app_base/main.py:114
         purpose: Health
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -11028,7 +11182,7 @@ paths:
             application/json:
               schema: {}
       x-contract:
-        source: app_base/main.py:117
+        source: app_base/main.py:119
         purpose: Readiness
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -15201,6 +15355,93 @@ components:
       additionalProperties: false
       type: object
       title: SupportRideTimelineResponse
+    SurgeOverview:
+      properties:
+        floor:
+          type: number
+          title: Floor
+        cap:
+          type: number
+          title: Cap
+        env_override:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Env Override
+          description: SURGE_MULTIPLIER_OVERRIDE; when set it wins over every rule.
+        rules:
+          items:
+            $ref: '#/components/schemas/SurgeRuleView'
+          type: array
+          title: Rules
+      type: object
+      required:
+      - floor
+      - cap
+      - env_override
+      - rules
+      title: SurgeOverview
+    SurgeRuleView:
+      properties:
+        rule_id:
+          type: string
+          format: uuid
+          title: Rule Id
+        city:
+          type: string
+          title: City
+        vehicle_category:
+          $ref: '#/components/schemas/VehicleCategory'
+        stored_multiplier:
+          type: number
+          title: Stored Multiplier
+          description: Value stored on the active rule.
+        effective_multiplier:
+          type: number
+          title: Effective Multiplier
+          description: Value applied to new quotes.
+        source:
+          type: string
+          title: Source
+          description: '`env_override`, `rule` or `default`.'
+      type: object
+      required:
+      - rule_id
+      - city
+      - vehicle_category
+      - stored_multiplier
+      - effective_multiplier
+      - source
+      title: SurgeRuleView
+    SurgeUpdateRequest:
+      properties:
+        city:
+          type: string
+          maxLength: 50
+          minLength: 1
+          title: City
+        vehicle_category:
+          $ref: '#/components/schemas/VehicleCategory'
+        surge_multiplier:
+          anyOf:
+          - type: number
+            maximum: 1.6
+            minimum: 1.0
+          - type: string
+            pattern: ^(?!^[-+.]*$)[+-]?0*\d*\.?\d{0,2}0*$
+          title: Surge Multiplier
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 3
+          title: Reason
+      type: object
+      required:
+      - city
+      - vehicle_category
+      - surge_multiplier
+      - reason
+      title: SurgeUpdateRequest
     ValidationError:
       properties:
         loc:

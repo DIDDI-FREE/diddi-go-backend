@@ -38,6 +38,7 @@ from app_base.modules.ride.application.capability_projection_worker import capab
 from app_base.modules.ride.application.geoactivity import configure as geoactivity_configure
 from app_base.modules.ride.application.geoactivity_worker import WORKER_NAME as GEOACTIVITY_WORKER
 from app_base.modules.ride.application.geoactivity_worker import geoactivity_loop
+from app_base.modules.ride.domain.surge import validate_surge
 from app_base.modules.ride.infra.diddifiles_client import DiddiFilesClient
 from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
 from app_base.modules.ride.infra.driver_location import RedisDriverLocationService
@@ -48,6 +49,15 @@ from app_base.modules.ride.infra.identity_capability_client import IdentityCapab
 from app_base.modules.ride.infra.routing_client import DiddiMapRoutingClient
 
 logger = logging.getLogger(__name__)
+
+
+def _check_surge_override() -> None:
+    if settings.surge_multiplier_override is None:
+        return
+    try:
+        validate_surge(settings.surge_multiplier_override)
+    except ValueError as exc:
+        raise RuntimeError(f"SURGE_MULTIPLIER_OVERRIDE is invalid: {exc}") from exc
 
 
 @asynccontextmanager
@@ -140,6 +150,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             capability_projection_loop(app.state.identity_capabilities, app.state.driver_locations),
             name="capability-projection",
         )
+
+    # Ticket 393: a bad SURGE_MULTIPLIER_OVERRIDE must stop the app, not silently price rides.
+    _check_surge_override()
 
     # Ticket 372: demand / supply batches for the DiddiMap heatmap. Off by default.
     app.state.geoactivity_task = None

@@ -14,7 +14,7 @@ from uuid import UUID
 
 from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import Point
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1248,6 +1248,41 @@ class SqlAlchemyPricingRuleRepository:
             surge_multiplier=row.surge_multiplier,
             active_from=row.active_from,
             active_to=row.active_to,
+        )
+
+    async def list_active(self, as_of: datetime | None = None) -> list[PricingRule]:
+        now = as_of or datetime.now(UTC)
+        result = await self._session.execute(
+            select(orm.PricingRuleModel).where(
+                orm.PricingRuleModel.active_from <= now,
+                (orm.PricingRuleModel.active_to.is_(None) | (orm.PricingRuleModel.active_to >= now)),
+            ).order_by(orm.PricingRuleModel.city, orm.PricingRuleModel.vehicle_category,
+                       orm.PricingRuleModel.active_from.desc()),
+        )
+        latest: dict[tuple[str, str], orm.PricingRuleModel] = {}
+        for row in result.scalars():
+            latest.setdefault((row.city, row.vehicle_category), row)  # newest first: the one find_active picks
+        return [
+            PricingRule(
+                id=row.id,
+                city=row.city,
+                vehicle_category=VehicleCategory(row.vehicle_category),
+                base_fare=row.base_fare,
+                price_per_km=row.price_per_km,
+                price_per_min=row.price_per_min,
+                min_fare=row.min_fare,
+                surge_multiplier=row.surge_multiplier,
+                active_from=row.active_from,
+                active_to=row.active_to,
+            )
+            for row in latest.values()
+        ]
+
+    async def update_surge(self, rule_id: UUID, surge_multiplier: Decimal) -> None:
+        await self._session.execute(
+            update(orm.PricingRuleModel)
+            .where(orm.PricingRuleModel.id == rule_id)
+            .values(surge_multiplier=surge_multiplier),
         )
 
 

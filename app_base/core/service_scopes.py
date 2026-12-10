@@ -22,6 +22,8 @@ SUPPORT_CONTEXT_READ = "diddigo:support-context:read"
 SCORES_READ = "diddigo:scores:read"
 DISPATCH_READ = "diddigo:dispatch:read"
 DISPATCH_WRITE = "diddigo:dispatch:write"
+PRICING_READ = "diddigo:pricing:read"
+PRICING_WRITE = "diddigo:pricing:write"
 FISSA_READ = "diddigo:fissa:read"
 
 KNOWN_SCOPES = frozenset(
@@ -44,6 +46,8 @@ KNOWN_SCOPES = frozenset(
         SCORES_READ,
         DISPATCH_READ,
         DISPATCH_WRITE,
+        PRICING_READ,
+        PRICING_WRITE,
         FISSA_READ,
     }
 )

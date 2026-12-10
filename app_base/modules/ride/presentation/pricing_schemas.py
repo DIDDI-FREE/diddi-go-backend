@@ -1,0 +1,34 @@
+"""Request/response models for the S2S pricing admin API (ticket 393)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from app_base.modules.ride.domain.entities import VehicleCategory
+from app_base.modules.ride.domain.surge import SURGE_CAP, SURGE_FLOOR
+
+
+class SurgeRuleView(BaseModel):
+    rule_id: UUID
+    city: str
+    vehicle_category: VehicleCategory
+    stored_multiplier: float = Field(description="Value stored on the active rule.")
+    effective_multiplier: float = Field(description="Value applied to new quotes.")
+    source: str = Field(description="`env_override`, `rule` or `default`.")
+
+
+class SurgeOverview(BaseModel):
+    floor: float
+    cap: float
+    env_override: float | None = Field(description="SURGE_MULTIPLIER_OVERRIDE; when set it wins over every rule.")
+    rules: list[SurgeRuleView]
+
+
+class SurgeUpdateRequest(BaseModel):
+    city: str = Field(min_length=1, max_length=50)
+    vehicle_category: VehicleCategory
+    surge_multiplier: Decimal = Field(ge=SURGE_FLOOR, le=SURGE_CAP, decimal_places=2)
+    reason: str = Field(min_length=3, max_length=500)

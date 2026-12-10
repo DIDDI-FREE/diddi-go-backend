@@ -46,6 +46,7 @@ from app_base.modules.ride.domain.interfaces import (
     RideRepository,
     VehicleRepository,
 )
+from app_base.modules.ride.domain.surge import SURGE_CAP, effective_surge
 from app_base.modules.ride.infra.diddifiles_client import DiddiFilesClient
 from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
 from app_base.shared_kernel.contracts.routing import MapProvider, TraceProvider
@@ -56,7 +57,7 @@ logger = logging.getLogger("uvicorn.error")
 _DEFAULT_BASE_FARE = Decimal("250")
 _DEFAULT_PRICE_PER_KM = Decimal("240")
 _DEFAULT_PRICE_PER_MIN = Decimal("0")
-_SURGE_CAP = Decimal("1.60")
+_SURGE_CAP = SURGE_CAP  # ticket 393: the cap lives in ride/domain/surge.py
 _SHARE_TOKEN_BYTES = 24
 _SHARE_TTL_HOURS = 24
 _SUPPLEMENT_FIXED_AMOUNTS = {
@@ -112,6 +113,8 @@ class RideService:
     priority_ledger: PriorityLedger | None = None
     payment_repo: PaymentRepository | None = None
     diddirewards: DiddiRewardsClient | None = None
+    # Ticket 393: SURGE_MULTIPLIER_OVERRIDE, set by the dependency builders (not read from settings here).
+    surge_override: Decimal | None = None
 
     async def _record_priority_outcome(self, ride: Ride) -> None:
         """Append the terminal-ride priority fact (SCRUM-63). No-op unless a
@@ -145,7 +148,7 @@ class RideService:
         base_fare = rule.base_fare if rule else _DEFAULT_BASE_FARE
         price_per_km = rule.price_per_km if rule else _DEFAULT_PRICE_PER_KM
         price_per_min = rule.price_per_min if rule else _DEFAULT_PRICE_PER_MIN
-        surge_multiplier = min(rule.surge_multiplier if rule else Decimal("1.00"), _SURGE_CAP)
+        surge_multiplier, _source = effective_surge(rule.surge_multiplier if rule else None, self.surge_override)
         pricing = _pricing_breakdown(
             distance_km=distance_km,
             duration_seconds=duration_seconds,
