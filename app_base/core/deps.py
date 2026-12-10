@@ -64,6 +64,7 @@ from app_base.modules.ride.application.priority_service import DriverPrioritySer
 from app_base.modules.ride.application.scoring_service import ScoringService
 from app_base.modules.ride.application.services import RideService
 from app_base.modules.ride.application.summary_service import RideSummaryService
+from app_base.modules.ride.domain.pricing_policy import PricingPolicy
 from app_base.modules.ride.infra.breakdown_cache import RedisRideBreakdownCache
 from app_base.modules.ride.infra.breakdown_repository import SqlAlchemyRideBreakdownRepository
 from app_base.modules.ride.infra.capability_projection_repository import (
@@ -99,6 +100,30 @@ from app_base.shared_kernel.contracts.sms import SmsProvider
 # when FastAPI closes the outer dependency, so the inner generator's code
 # after `yield` — the commit — never runs, and every write is silently lost.
 session_dep = get_session
+
+
+def pricing_policy_from_settings() -> PricingPolicy | None:
+    """The VTC pricing policy of ticket 408, or None while `PRICING_V2_ENABLED` is off (old rule)."""
+    if not settings.pricing_v2_enabled:
+        return None
+    return PricingPolicy(
+        pickup_fee=settings.pricing_pickup_fee_xof,
+        tier1_upto_km=settings.pricing_tier1_upto_km,
+        tier1_per_km=settings.pricing_tier1_per_km_xof,
+        tier2_upto_km=settings.pricing_tier2_upto_km,
+        tier2_per_km=settings.pricing_tier2_per_km_xof,
+        tier3_per_km=settings.pricing_tier3_per_km_xof,
+        per_minute=settings.pricing_per_minute_xof,
+        minimum_fare=settings.pricing_minimum_fare_xof,
+        comfort_standard=settings.pricing_comfort_multiplier_standard,
+        comfort_comfort=settings.pricing_comfort_multiplier_comfort,
+        comfort_premium=settings.pricing_comfort_multiplier_premium,
+        traffic_ratio_medium=settings.pricing_traffic_ratio_medium,
+        traffic_ratio_high=settings.pricing_traffic_ratio_high,
+        traffic_multiplier_medium=settings.pricing_traffic_multiplier_medium,
+        traffic_multiplier_high=settings.pricing_traffic_multiplier_high,
+        surge_cap=settings.pricing_surge_cap,
+    )
 
 
 def get_diddimap(request: Request) -> DiddiMapRoutingClient:
@@ -356,6 +381,9 @@ async def ride_service(
         diddirewards=diddirewards,
         surge_override=settings.surge_multiplier_override,
         reverse_geocoding=settings.diddimap_reverse_geocoding_enabled,
+        pricing_policy=pricing_policy_from_settings(),
+        surge_cap=settings.pricing_surge_cap,
+        toll_fixed_amount=settings.pricing_toll_fixed_xof,
     )
 
 
@@ -459,6 +487,9 @@ async def fissa_estimate_service(
             routing=SharedRouteEstimates(maps),
             pricing_rules=pricing_rule_repo_dep,
             surge_override=settings.surge_multiplier_override,
+            pricing_policy=pricing_policy_from_settings(),
+            surge_cap=settings.pricing_surge_cap,
+            toll_fixed_amount=settings.pricing_toll_fixed_xof,
         ),
         nearby=nearby,
         routing=maps,

@@ -8,7 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app_base.modules.ride.domain.entities import VehicleCategory
-from app_base.modules.ride.domain.surge import SURGE_CAP, SURGE_FLOOR
+from app_base.modules.ride.domain.surge import SURGE_FLOOR
 
 
 class SurgeRuleView(BaseModel):
@@ -30,5 +30,5 @@ class SurgeOverview(BaseModel):
 class SurgeUpdateRequest(BaseModel):
     city: str = Field(min_length=1, max_length=50)
     vehicle_category: VehicleCategory
-    surge_multiplier: Decimal = Field(ge=SURGE_FLOOR, le=SURGE_CAP, decimal_places=2)
+    surge_multiplier: Decimal = Field(ge=SURGE_FLOOR, le=Decimal("3.00"), decimal_places=2)
     reason: str = Field(min_length=3, max_length=500)

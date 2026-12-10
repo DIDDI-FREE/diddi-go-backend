@@ -47,6 +47,7 @@ from app_base.modules.ride.domain.interfaces import (
     RideRepository,
     VehicleRepository,
 )
+from app_base.modules.ride.domain.pricing_policy import PricingPolicy, price_quote, price_trip
 from app_base.modules.ride.domain.surge import SURGE_CAP, effective_surge
 from app_base.modules.ride.infra.diddifiles_client import DiddiFilesClient
 from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
@@ -119,6 +120,11 @@ class RideService:
     surge_override: Decimal | None = None
     # Ticket 398: fill a missing quote address from DiddiMap (set by the dependency builder).
     reverse_geocoding: bool = False
+    # Ticket 408: the VTC pricing policy (None = the old rule), the cap of every multiplier
+    # (`PRICING_SURGE_CAP`) and the fixed toll amount (`PRICING_TOLL_FIXED_XOF`).
+    pricing_policy: PricingPolicy | None = None
+    surge_cap: Decimal = SURGE_CAP
+    toll_fixed_amount: Decimal = Decimal("500")
 
     async def _record_priority_outcome(self, ride: Ride) -> None:
         """Append the terminal-ride priority fact (SCRUM-63). No-op unless a
@@ -140,19 +146,41 @@ class RideService:
         estimate = await self.routing.estimate(origin=pickup, destination=dropoff, profile="palh_vtc")
         return await self._price_route(
             _coerce_decimal(estimate.distance_km), int(estimate.duration_seconds), category, comfort,
+            normal_duration_seconds=getattr(estimate, "normal_duration_seconds", None),
+            traffic_status=getattr(estimate, "traffic_status", "not_requested"),
         )
 
     async def _price_route(
         self, distance_km: Decimal, duration_seconds: int, category: VehicleCategory, comfort: ComfortLevel,
+        *, normal_duration_seconds: int | None = None, traffic_status: str = "not_requested",
     ) -> dict:
         if distance_km <= 0:
             raise ApiError(502, "DIDDIMAP_INVALID_RESPONSE", "Distance DiddiMap invalide.")
 
         rule = await self.pricing_rules.find_active(city="Abidjan", vehicle_category=category)
+        if self.pricing_policy is not None:
+            pricing, multiplier, extras = price_quote(
+                self.pricing_policy,
+                distance_km=distance_km,
+                duration_seconds=duration_seconds,
+                normal_duration_seconds=normal_duration_seconds,
+                traffic_status=traffic_status,
+                comfort=comfort.value,
+                stored_surge=rule.surge_multiplier if rule else None,
+                override=self.surge_override,
+                commission_rate=Decimal(str(settings.diddigo_commission_rate)),
+            )
+            return _pricing_response(
+                distance_km, duration_seconds, pricing, multiplier, comfort,
+                surge_cap=self.pricing_policy.surge_cap,
+                comfort_multiplier=pricing["comfort_multiplier"], extras=extras,
+            )
         base_fare = rule.base_fare if rule else _DEFAULT_BASE_FARE
         price_per_km = rule.price_per_km if rule else _DEFAULT_PRICE_PER_KM
         price_per_min = rule.price_per_min if rule else _DEFAULT_PRICE_PER_MIN
-        surge_multiplier, _source = effective_surge(rule.surge_multiplier if rule else None, self.surge_override)
+        surge_multiplier, _source = effective_surge(
+            rule.surge_multiplier if rule else None, self.surge_override, self.surge_cap,
+        )
         pricing = _pricing_breakdown(
             distance_km=distance_km,
             duration_seconds=duration_seconds,
@@ -162,7 +190,9 @@ class RideService:
             surge_multiplier=surge_multiplier,
             comfort_multiplier=_comfort_multiplier(comfort),
         )
-        return _pricing_response(distance_km, duration_seconds, pricing, surge_multiplier, comfort)
+        return _pricing_response(
+            distance_km, duration_seconds, pricing, surge_multiplier, comfort, surge_cap=self.surge_cap,
+        )
 
     async def _address_or_lookup(self, point: GeoPoint, address: str | None) -> str | None:
         """The address the app sent, else (switch on) DiddiMap's address for the point when it is
@@ -219,7 +249,7 @@ class RideService:
             commission_rate=Decimal(str(estimate["commission_rate"])),
             platform_commission=Decimal(estimate["platform_commission"]),
             driver_payout_estimate=Decimal(estimate["driver_payout_estimate"]),
-            tariff_version=_tariff_version(),
+            tariff_version=_tariff_version(self.pricing_policy),
             expires_at=now + timedelta(seconds=settings.ride_quote_ttl_seconds),
             created_at=now,
             fissa_search_id=fissa_ref,
@@ -466,6 +496,10 @@ class RideService:
 
     async def _detail_payload(self, ride: Ride, driver: dict | None, *, viewer_role: str) -> dict:
         payload = _ride_detail_payload(ride, driver, viewer_role=viewer_role)
+        if self.pricing_policy is not None and "pricing" in payload and isinstance(payload["pricing"], dict):
+            payload["pricing"]["comfort_multiplier"] = float(
+                self.pricing_policy.comfort_multiplier(ride.comfort_level.value)
+            )
         payload["stops"] = [_stop_payload(stop) for stop in await self.ride_repo.list_stops(ride.id)]
         return payload
 
@@ -723,6 +757,26 @@ class RideService:
         log_event("ride.early_stop.confirmed", ride_id=ride.id, final_fare=ride.final_fare)
         return _early_stop_payload(ride, amount=ride.final_fare, provisional=False)
 
+    def _breakdown_for_ride(self, ride: Ride, distance_km: Decimal, duration_seconds: int) -> dict:
+        """The fare of a distance and a time for this ride (early stop, measured trip). With the VTC
+        policy on, the new formula and the ride's own multiplier; else the old rule (ticket 408)."""
+        multiplier = min(ride.surge_multiplier, self.surge_cap)
+        if self.pricing_policy is not None:
+            return price_trip(
+                self.pricing_policy, distance_km=distance_km, duration_seconds=duration_seconds,
+                comfort=ride.comfort_level.value, multiplier=multiplier,
+                commission_rate=Decimal(str(settings.diddigo_commission_rate)),
+            )
+        return _pricing_breakdown(
+            distance_km=distance_km,
+            duration_seconds=duration_seconds,
+            base_fare=ride.base_fare or _DEFAULT_BASE_FARE,
+            price_per_km=_infer_price_per_km(ride),
+            price_per_min=_infer_price_per_min(ride),
+            surge_multiplier=multiplier,
+            comfort_multiplier=_comfort_multiplier(ride.comfort_level),
+        )
+
     async def _provisional_early_stop_amount(self, ride: Ride, *, now: datetime) -> Decimal:
         points = await self.ride_repo.list_route_points(ride.id)
         distance_km = sum(
@@ -733,15 +787,7 @@ class RideService:
             Decimal("0"),
         )
         duration_seconds = max(0, int((now - ride.started_at).total_seconds())) if ride.started_at else 0
-        pricing = _pricing_breakdown(
-            distance_km=distance_km,
-            duration_seconds=duration_seconds,
-            base_fare=ride.base_fare or _DEFAULT_BASE_FARE,
-            price_per_km=_infer_price_per_km(ride),
-            price_per_min=_infer_price_per_min(ride),
-            surge_multiplier=min(ride.surge_multiplier, _SURGE_CAP),
-            comfort_multiplier=_comfort_multiplier(ride.comfort_level),
-        )
+        pricing = self._breakdown_for_ride(ride, distance_km, duration_seconds)
         return max(ride.base_fare or _DEFAULT_BASE_FARE, pricing["total_fare"]) + (
             ride.pre_ride_wait_fee + ride.waiting_fee + ride.supplements_total
         )
@@ -1023,7 +1069,7 @@ class RideService:
             action="ajouter un supplement",
         )
         supplement_type = supplement_type.strip().lower()
-        amount = xof(_supplement_amount(supplement_type, amount))
+        amount = xof(_supplement_amount(supplement_type, amount, toll_amount=self.toll_fixed_amount))
         if supplement_type == "other":
             custom_label = (custom_label or "").strip()
             if not custom_label:
@@ -1087,11 +1133,20 @@ class RideService:
                 stops = [stop for stop in stops if not _stop_reached(stop, trace)]
         points = [origin_point, *(GeoPoint(lat=s.latitude, lng=s.longitude) for s in stops)]
         points.append(dropoff or ride.dropoff_location)
+        # Ticket 408: the traffic ratio is computed on the whole trip, so the normal times are added up too.
+        normal_seconds, traffic_status = duration_seconds, "not_requested"
         for origin, destination in zip(points, points[1:], strict=False):
             leg = await self.routing.estimate(origin=origin, destination=destination, profile="palh_vtc")
             distance_km += _coerce_decimal(leg.distance_km)
             duration_seconds += int(leg.duration_seconds)
-        estimate = await self._price_route(distance_km, duration_seconds, ride.vehicle_category, ride.comfort_level)
+            leg_normal = getattr(leg, "normal_duration_seconds", None)
+            normal_seconds += int(leg_normal) if leg_normal else int(leg.duration_seconds)
+            if getattr(leg, "traffic_status", "not_requested") == "ok":
+                traffic_status = "ok"
+        estimate = await self._price_route(
+            distance_km, duration_seconds, ride.vehicle_category, ride.comfort_level,
+            normal_duration_seconds=normal_seconds, traffic_status=traffic_status,
+        )
         ride.estimated_fare = Decimal(estimate["estimated_fare"])
         ride.distance_km = Decimal(str(estimate["distance_km"]))
         ride.duration_seconds = int(estimate["duration_seconds"])
@@ -1566,15 +1621,7 @@ class RideService:
             raise ApiError(502, "DIDDIMAP_INVALID_RESPONSE", "Metriques DiddiMap absentes.")
         actual_distance_km = Decimal(str(analysis.actual_distance_km))
         actual_duration_seconds = int(analysis.actual_duration_seconds)
-        pricing = _pricing_breakdown(
-            distance_km=actual_distance_km,
-            duration_seconds=actual_duration_seconds,
-            base_fare=ride.base_fare or _DEFAULT_BASE_FARE,
-            price_per_km=_infer_price_per_km(ride),
-            price_per_min=_infer_price_per_min(ride),
-            surge_multiplier=min(ride.surge_multiplier, _SURGE_CAP),
-            comfort_multiplier=_comfort_multiplier(ride.comfort_level),
-        )
+        pricing = self._breakdown_for_ride(ride, actual_distance_km, actual_duration_seconds)
         locked_fare = ride.final_fare or ride.estimated_fare
         ride.actual_distance_km = actual_distance_km
         ride.actual_duration_seconds = actual_duration_seconds
@@ -1833,7 +1880,9 @@ def _early_stop_payload(ride: Ride, *, amount: Decimal, provisional: bool) -> di
     }
 
 
-def _supplement_amount(supplement_type: str, requested_amount: Decimal | None) -> Decimal:
+def _supplement_amount(
+    supplement_type: str, requested_amount: Decimal | None, *, toll_amount: Decimal | None = None,
+) -> Decimal:
     if requested_amount is not None and not is_whole_francs(requested_amount):
         # An amount typed by a user is refused, not rounded (decision 2026-11-30).
         raise ApiError(
@@ -1843,6 +1892,8 @@ def _supplement_amount(supplement_type: str, requested_amount: Decimal | None) -
             {"field": "amount", "reason": "not_whole_francs"},
         )
     fixed = _SUPPLEMENT_FIXED_AMOUNTS.get(supplement_type)
+    if supplement_type == "toll" and toll_amount is not None:
+        fixed = toll_amount  # ticket 408: PRICING_TOLL_FIXED_XOF
     if fixed is not None:
         if requested_amount is not None and requested_amount != fixed:
             raise ApiError(
@@ -2012,15 +2063,22 @@ def _pricing_response(
     pricing: dict[str, Decimal],
     surge_multiplier: Decimal,
     comfort: ComfortLevel,
+    *,
+    surge_cap: Decimal = _SURGE_CAP,
+    comfort_multiplier: Decimal | None = None,
+    extras: dict | None = None,
 ) -> dict:
     return {
+        **(extras or {}),
         "estimated_fare": xof_int(pricing["total_fare"]),
         "currency": "XOF",
         "distance_km": float(distance_km),
         "duration_seconds": duration_seconds,
         "surge_multiplier": float(surge_multiplier),
-        "surge_cap": float(_SURGE_CAP),
-        "comfort_multiplier": float(_comfort_multiplier(comfort)),
+        "surge_cap": float(surge_cap),
+        "comfort_multiplier": float(
+            comfort_multiplier if comfort_multiplier is not None else _comfort_multiplier(comfort)
+        ),
         "base_fare": xof_int(pricing["base_fare"]),
         "distance_fare": xof_int(pricing["distance_fare"]),
         "duration_fare": xof_int(pricing["duration_fare"]),
@@ -2065,7 +2123,9 @@ def _distance_meters(first: GeoPoint, second: GeoPoint) -> float:
     return radius * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
-def _tariff_version() -> str:
+def _tariff_version(policy: PricingPolicy | None = None) -> str:
+    if policy is not None:
+        return policy.version()
     return (
         f"env-v1:{settings.diddigo_commission_rate}:"
         f"{_DEFAULT_BASE_FARE}:{_DEFAULT_PRICE_PER_KM}:{_DEFAULT_PRICE_PER_MIN}:{_SURGE_CAP}"

@@ -21,7 +21,7 @@ from app_base.modules.audit.domain.entities import BackofficeAuditEvent
 from app_base.modules.audit.domain.interfaces import BackofficeAuditRepository
 from app_base.modules.auth.domain.entities import User
 from app_base.modules.ride.domain.entities import PricingRule
-from app_base.modules.ride.domain.surge import SURGE_CAP, SURGE_FLOOR, effective_surge
+from app_base.modules.ride.domain.surge import SURGE_FLOOR, effective_surge
 from app_base.modules.ride.infra.repositories import SqlAlchemyPricingRuleRepository
 from app_base.modules.ride.presentation.pricing_schemas import SurgeOverview, SurgeRuleView, SurgeUpdateRequest
 
@@ -31,7 +31,9 @@ require_pricing_write = require_backoffice_service_token(required_scope=PRICING_
 
 
 def _rule_view(rule: PricingRule) -> SurgeRuleView:
-    effective, source = effective_surge(rule.surge_multiplier, settings.surge_multiplier_override)
+    effective, source = effective_surge(
+        rule.surge_multiplier, settings.surge_multiplier_override, settings.pricing_surge_cap,
+    )
     return SurgeRuleView(
         rule_id=rule.id,
         city=rule.city,
@@ -50,7 +52,7 @@ async def get_surge(
     override = settings.surge_multiplier_override
     return SurgeOverview(
         floor=float(SURGE_FLOOR),
-        cap=float(SURGE_CAP),
+        cap=float(settings.pricing_surge_cap),
         env_override=float(override) if override is not None else None,
         rules=[_rule_view(rule) for rule in await rules.list_active()],
     )
@@ -68,6 +70,11 @@ async def put_surge(
     audit: BackofficeAuditRepository = Depends(backoffice_audit_repo),
     session: AsyncSession = Depends(session_dep),
 ) -> SurgeRuleView:
+    if body.surge_multiplier > settings.pricing_surge_cap:  # the cap is PRICING_SURGE_CAP (ticket 408)
+        raise ApiError(
+            422, "SURGE_ABOVE_CAP", "Le multiplicateur depasse le plafond.",
+            {"cap": str(settings.pricing_surge_cap)},
+        )
     rule = await rules.find_active(city=body.city, vehicle_category=body.vehicle_category)
     if rule is None:
         raise ApiError(

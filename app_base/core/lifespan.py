@@ -55,7 +55,7 @@ def _check_surge_override() -> None:
     if settings.surge_multiplier_override is None:
         return
     try:
-        validate_surge(settings.surge_multiplier_override)
+        validate_surge(settings.surge_multiplier_override, settings.pricing_surge_cap)
     except ValueError as exc:
         raise RuntimeError(f"SURGE_MULTIPLIER_OVERRIDE is invalid: {exc}") from exc
 
