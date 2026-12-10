@@ -105,6 +105,7 @@ class Settings(BaseSettings):
     # Ticket 398: fill a missing quote address with DiddiMap's reverse geocoding (public endpoint).
     diddimap_reverse_geocoding_enabled: bool = Field(
         default=True, validation_alias=AliasChoices("DIDDIMAP_REVERSE_GEOCODING_ENABLED")
+    )
     # Ticket 395: ask DiddiMap for the traffic time (`traffic=true`) and use it for the ETA and the
     # price. Off by default. Needs the service-token flow and the scope below (DiddiMap ticket 387).
     diddimap_traffic_enabled: bool = Field(default=False, validation_alias=AliasChoices("DIDDIMAP_TRAFFIC_ENABLED"))
