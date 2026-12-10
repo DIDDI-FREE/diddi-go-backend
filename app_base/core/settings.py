@@ -357,6 +357,10 @@ class Settings(BaseSettings):
     diddigo_payment_callback_url: str | None = None
     diddigo_consumer_return_url: str | None = None
     diddigo_pro_return_url: str | None = None
+    # DiddiPay return_target names (ticket 403). When set, the payment is created with
+    # return_target + return_context and callback_url is no longer sent (refused in production).
+    diddigo_consumer_return_target: str | None = None
+    diddigo_pro_return_target: str | None = None
     payment_return_context_ttl_seconds: int = Field(default=900, ge=60, le=3600)
     passenger_debt_idempotency_ttl_seconds: int = Field(default=86400, ge=300, le=604800)
     kyc_command_idempotency_ttl_seconds: int = Field(default=86400, ge=300, le=604800)

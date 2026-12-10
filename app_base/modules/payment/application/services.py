@@ -21,7 +21,7 @@ from app_base.core.money import xof, xof_int
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.payment.application.phone import e164_phone
-from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore
+from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore, return_fields
 from app_base.modules.payment.domain.entities import (
     KEEP,
     DriverLedgerEntry,
@@ -1339,7 +1339,8 @@ class PaymentService:
         )
         business_reference = f"diddigo:ride:{ride_id}"
         return_token = None
-        callback_url = _consumer_return_url()
+        return_target = _consumer_return_target()
+        callback_url = None if return_target else _consumer_return_url()
         if self.return_contexts:
             return_token = await self.return_contexts.create(
                 flow="ride_payment",
@@ -1347,7 +1348,8 @@ class PaymentService:
                 user_id=payer_user_id,
                 resource_id=ride_id,
             )
-            callback_url = self.return_contexts.callback_url(callback_url, return_token)
+            if not return_target:
+                callback_url = self.return_contexts.callback_url(callback_url, return_token)
         intent = await (self.diddipay or DiddiPayClient()).create_payment_intent(
             {
                 "business_reference": business_reference,
@@ -1359,7 +1361,7 @@ class PaymentService:
                 "network": mobile_money_network,
                 "customer_email": customer_email,
                 "customer_phone": customer_phone,
-                "callback_url": callback_url,
+                **return_fields(return_target, callback_url, return_token),
                 "description": f"Course DiddiGo {ride_id}",
                 "metadata": {"ride_id": str(ride_id)},
             },
@@ -1608,6 +1610,10 @@ def _next_action_from_intent(intent: dict) -> dict | None:
         return None
     next_action = attempts[0].get("next_action")
     return next_action if isinstance(next_action, dict) else None
+
+
+def _consumer_return_target() -> str | None:
+    return settings.diddigo_consumer_return_target or None
 
 
 def _consumer_return_url() -> str | None:

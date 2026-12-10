@@ -15,7 +15,7 @@ from app_base.core.money import xof, xof_down, xof_int
 from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.payment.application.phone import e164_phone
-from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore
+from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore, return_fields
 from app_base.modules.payment.domain.entities import (
     DriverLedgerEntry,
     DriverTopup,
@@ -204,7 +204,8 @@ class DriverWalletService:
         idempotency_key = f"diddigo:driver_topup:{topup_id}:v1"
         business_reference = f"diddigo:driver_topup:{topup_id}"
         return_token = None
-        callback_url = _pro_return_url()
+        return_target = settings.diddigo_pro_return_target or None
+        callback_url = None if return_target else _pro_return_url()
         if self.return_contexts:
             return_token = await self.return_contexts.create(
                 flow="driver_topup",
@@ -212,7 +213,8 @@ class DriverWalletService:
                 user_id=driver_user_id,
                 resource_id=topup_id,
             )
-            callback_url = self.return_contexts.callback_url(callback_url, return_token)
+            if not return_target:
+                callback_url = self.return_contexts.callback_url(callback_url, return_token)
         intent = await (self.diddipay or DiddiPayClient()).create_payment_intent(
             {
                 "business_reference": business_reference,
@@ -224,7 +226,7 @@ class DriverWalletService:
                 "network": network,
                 "customer_email": customer_email,
                 "customer_phone": customer_phone,
-                "callback_url": callback_url,
+                **return_fields(return_target, callback_url, return_token),
                 "description": f"Recharge compte chauffeur DiddiGo {driver_id}",
                 "metadata": {"driver_id": str(driver_id), "topup_id": str(topup_id)},
             },
