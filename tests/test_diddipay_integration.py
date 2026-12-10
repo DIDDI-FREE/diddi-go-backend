@@ -1208,6 +1208,37 @@ async def test_refund_not_finished_changes_nothing(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("event_type", "status"),
+    [
+        ("diddipay.refund.failed.v1", "failed"),
+        ("diddipay.refund.unknown.v1", "unknown"),
+        # Names proposed in DiddiPay ticket 278 and not adopted: still safe if they ever arrive.
+        ("payment.refund_failed", "failed"),
+    ],
+)
+async def test_failed_or_unknown_refund_changes_nothing_and_is_answered(monkeypatch, event_type, status) -> None:
+    """DiddiPay 278: a refund that failed or is uncertain must not touch the ride or the driver."""
+    ride, intent_id, repo, gateway, service = await _paid_mobile_money_ride(monkeypatch)
+    gateway.read_status = "succeeded"  # the intent keeps its paid status: no money came back
+    result = await _send(service, f"evt_{status}", event_type,
+                         _refund(intent_id, ride, amount=3100, status=status, recover=True))
+    assert result["status"] == "processed"
+    assert repo.payment.status is PaymentStatus.SUCCEEDED
+    assert [e for e in repo.ledger if e.entry_type is WalletEntryType.REFUND] == []
+    assert [event["payload"]["type"] for event in repo.rewards_events] == ["order.paid"]
+
+
+@pytest.mark.asyncio
+async def test_payment_refunded_event_name_from_ticket_278_is_handled_as_a_refund(monkeypatch) -> None:
+    ride, intent_id, repo, gateway, service = await _paid_mobile_money_ride(monkeypatch)
+    gateway.read_status = "refunded"
+    result = await _send(service, "evt_new_name", "payment.refunded", _refund(intent_id, ride, amount=3100))
+    assert result["reference_type"] == "ride_refund"
+    assert repo.payment.status is PaymentStatus.REFUNDED
+
+
+@pytest.mark.asyncio
 async def test_payment_failed_and_cancelled_callbacks_are_applied(monkeypatch) -> None:
     """DiddiPay 122: new event types, same data.status: DiddiGo applies them."""
     for event_type, status, expected in [
