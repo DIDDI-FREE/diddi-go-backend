@@ -164,7 +164,6 @@ An agent must NOT edit these without `critical_approved: yes` in the ticket (see
 - **`MAP_PROVIDER`** accepts only `diddimap`; anything else stops startup.
 - **Docs drift.** `app_base/README.md` and the docstring at the top of `ride/presentation/websocket.py` describe older states (matching "deferred"). `docs/DIDDIREWARDS-INTEGRATION.md` still lists reserve/confirm as "to implement" although the code calls them. `/openapi.json` at runtime differs from `docs/api/openapi.yaml` (see `docs/api/open-questions.md`).
 - **Stray file.** `docs/frontend/DIDDIGO_FRONTEND_BRIEF_2026-10-10 - Copie.md` is a copy.
-- A mojibake string ("validÃ©") exists in `core/auth_deps.py` (`DRIVER_NOT_VERIFIED` message).
 
 ## 10. Graph
 `graphify-out/GRAPH_REPORT.md` = overview. Ask the graph instead of re-reading files:
