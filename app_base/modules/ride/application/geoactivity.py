@@ -209,6 +209,8 @@ class GeoActivityFlusher:
                 request_id=request_id,
                 now=now,
             )
+            if not batches:
+                return  # Nothing happened in this window: nothing sent, nothing logged.
             for payload in batches:
                 await self.store.publish(payload)
             log_event(
