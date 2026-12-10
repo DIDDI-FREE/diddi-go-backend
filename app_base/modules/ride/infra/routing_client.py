@@ -29,14 +29,16 @@ logger = logging.getLogger(__name__)
 # supports "car", so we translate until it exposes a dedicated VTC profile.
 DEFAULT_PROFILE = "palh_vtc"
 DEFAULT_TIMEOUT_SECONDS = 3.0
-ROUTE_READ_SCOPE = "diddimap:routes:read"
+# Scope names are the ones DiddiFreeID grants (ticket 396, 2026-12-10).
+ROUTE_READ_SCOPE = "diddimap:routing:read"
 # Ticket 395 (DiddiMap tickets 380 and 387): `traffic=true` needs this scope and `X-Client-ID`.
 TRAFFIC_SCOPE = "diddimap:routing:read"
 # After a refused or failed traffic call, stop asking for traffic this long (plain routes still work).
 _TRAFFIC_BACKOFF_SECONDS = 60
-PLACES_READ_SCOPE = "diddimap:places:read"
-TRACE_WRITE_SCOPE = "diddimap:map-traces:write"
-TRACE_ANALYZE_SCOPE = "diddimap:map-traces:analyze"
+PLACES_READ_SCOPE = "diddimap:geocoding:read"
+TRACE_WRITE_SCOPE = "diddimap:traces:write"
+# No separate analyze scope exists (ticket 396): the analyze call uses the traces write scope.
+TRACE_ANALYZE_SCOPE = TRACE_WRITE_SCOPE
 
 
 @dataclass(frozen=True)

@@ -46,7 +46,7 @@ class Calls:
         return json.loads(self.routes[index].content)
 
 
-def build(calls: Calls, *, traffic: bool = True) -> DiddiMapRoutingClient:
+def build(calls: Calls, *, traffic: bool = True, traffic_scope: str | None = None) -> DiddiMapRoutingClient:
     client = DiddiMapRoutingClient(
         base_url="http://diddimap.test",
         service_client_id="diddigo-staging",
@@ -54,6 +54,7 @@ def build(calls: Calls, *, traffic: bool = True) -> DiddiMapRoutingClient:
         service_audience="diddimap",
         service_token_url="http://identity.test/identity/v1/auth/service/token",
         traffic_enabled=traffic,
+        **({"traffic_scope": traffic_scope} if traffic_scope else {}),
     )
     client._client = httpx.AsyncClient(
         transport=httpx.MockTransport(calls.handler), base_url="http://diddimap.test",
@@ -71,7 +72,7 @@ async def test_traffic_is_not_asked_while_the_switch_is_off() -> None:
     result = await build(calls, traffic=False).estimate(ORIGIN, DESTINATION)
 
     assert "traffic" not in calls.body(0)
-    assert calls.scopes == ["diddimap:routes:read"]
+    assert calls.scopes == ["diddimap:routing:read"]
     assert (result.duration_seconds, result.traffic_status) == (600, "not_requested")
 
 
@@ -122,13 +123,25 @@ async def test_a_refused_traffic_call_falls_back_to_the_plain_route_then_stops_a
 
 
 async def test_a_token_refused_for_the_traffic_scope_falls_back_to_the_plain_route() -> None:
-    calls = Calls([httpx.Response(200, json=ROUTE)], token_fails_for="diddimap:routing:read")
+    # Only possible when the traffic scope is configured apart from the plain route scope.
+    calls = Calls([httpx.Response(200, json=ROUTE)], token_fails_for="diddimap:routing:traffic")
 
-    result = await build(calls).estimate(ORIGIN, DESTINATION)
+    result = await build(calls, traffic_scope="diddimap:routing:traffic").estimate(ORIGIN, DESTINATION)
 
     assert result.duration_seconds == 600
     assert [bool(calls.body(i).get("traffic")) for i in range(len(calls.routes))] == [False]
-    assert calls.scopes == ["diddimap:routing:read", "diddimap:routes:read"]
+    assert calls.scopes == ["diddimap:routing:traffic", "diddimap:routing:read"]
+
+
+async def test_when_the_routing_token_is_refused_there_is_no_route_at_all() -> None:
+    # Same scope for plain and traffic routes: no token, no route. Explicit error, never an invented time.
+    calls = Calls([httpx.Response(200, json=ROUTE)], token_fails_for="diddimap:routing:read")
+
+    with pytest.raises(ApiError) as exc_info:
+        await build(calls).estimate(ORIGIN, DESTINATION)
+
+    assert exc_info.value.code == "DIDDIMAP_AUTHENTICATION_FAILED"
+    assert calls.routes == []
 
 
 async def test_a_server_error_is_not_hidden_by_the_fallback() -> None:
