@@ -11,7 +11,9 @@ Instantiated at module import time as `settings` — importers do
 
 from __future__ import annotations
 
-from pydantic import AliasChoices, Field
+from decimal import Decimal
+
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -158,6 +160,17 @@ class Settings(BaseSettings):
     identity_driver_access_scope: str | None = Field(
         default="capabilities:access:write", validation_alias=AliasChoices("IDENTITY_DRIVER_ACCESS_SCOPE")
     )
+    # Ticket 393: one surge multiplier for every city and category, wins over the stored rule.
+    # Empty or unset = use the rules. `1.00` switches surge off. Range checked at startup (lifespan).
+    surge_multiplier_override: Decimal | None = Field(
+        default=None, validation_alias=AliasChoices("SURGE_MULTIPLIER_OVERRIDE")
+    )
+
+    @field_validator("surge_multiplier_override", mode="before")
+    @classmethod
+    def _empty_surge_override_means_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
     capability_projection_enabled: bool = True
     capability_projection_delivery_interval_seconds: int = Field(default=5, ge=1, le=300)
     capability_projection_reconciliation_interval_seconds: int = Field(default=30, ge=10, le=86400)

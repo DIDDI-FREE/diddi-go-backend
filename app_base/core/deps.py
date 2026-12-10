@@ -354,6 +354,7 @@ async def ride_service(
         priority_ledger=PriorityLedger(priority_ledger_repo_dep, await config_store.load()),
         payment_repo=payment_repo_dep,
         diddirewards=diddirewards,
+        surge_override=settings.surge_multiplier_override,
     )
 
 
@@ -456,6 +457,7 @@ async def fissa_estimate_service(
             ride_repo=ride_repo_dep,
             routing=SharedRouteEstimates(maps),
             pricing_rules=pricing_rule_repo_dep,
+            surge_override=settings.surge_multiplier_override,
         ),
         nearby=nearby,
         routing=maps,

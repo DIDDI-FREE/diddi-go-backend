@@ -125,6 +125,8 @@ Les champs détaillés sont dans x-contract de openapi.yaml. Une correction du c
 | `GET /internal/v1/admin/dispatch/priority-rules` | roles, state-before-after, request, errors, side-effects, dependency-failure |
 | `GET /internal/v1/admin/dispatch/drivers/{driver_id}/priority` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
 | `POST /internal/v1/admin/dispatch/priority-boosts` | roles, state-before-after, request, errors, retry, side-effects, dependency-failure |
+| `GET /internal/v1/admin/pricing/surge` | roles, state-before-after, request, errors, side-effects, dependency-failure |
+| `PUT /internal/v1/admin/pricing/surge` | roles, state-before-after, request, errors, retry, side-effects, dependency-failure |
 | `GET /internal/v1/fissa/funnel` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
 | `GET /internal/v1/fissa/searches` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
 | `GET /internal/v1/admin/partners` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
