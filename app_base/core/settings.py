@@ -392,6 +392,10 @@ class Settings(BaseSettings):
     ride_start_code_secret: str = "change-me-in-production"
     driver_withdrawal_min_amount_xof: int = Field(default=2000, ge=1)
     driver_withdrawal_fee_xof: int = Field(default=0, ge=0)
+    # Ticket 426 (migration like DiddiSend ticket 427): true = the withdrawal fee is DiddiPay's (`fee-quote`),
+    # the payout sends the gross amount and `expected_fee`, and DRIVER_WITHDRAWAL_FEE_XOF is ignored.
+    # False (default) = today's behaviour. To be removed with DRIVER_WITHDRAWAL_FEE_XOF once validated.
+    driver_withdrawal_fee_by_diddipay: bool = False
     driver_withdrawal_quote_ttl_seconds: int = Field(default=300, ge=30, le=3600)
     driver_withdrawal_otp_ttl_seconds: int = Field(default=300, ge=60, le=900)
     driver_withdrawal_otp_retry_seconds: int = Field(default=60, ge=10, le=600)

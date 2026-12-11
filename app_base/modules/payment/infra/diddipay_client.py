@@ -116,6 +116,23 @@ class DiddiPayClient:
             raise self._error_from(response)
         return response.json()
 
+    async def payout_fee_quote(self, amount: int, currency: str = "XOF") -> dict[str, Any]:
+        """The fee DiddiPay takes on a payout of `amount` (ticket 426): `{amount, fee, net_amount, ...}`.
+
+        Never computed here: DiddiPay owns the rule. Raises the provider's error (a DiddiPay without the
+        route answers 404, which the caller turns into "fee unavailable")."""
+        self._require_configured()
+        url = f"{self.base_url.rstrip('/')}/payouts/fee-quote"
+        headers = await self._headers(scope="diddipay:payouts:read")
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout_seconds, transport=self.transport) as client:
+                response = await client.get(url, params={"amount": amount, "currency": currency}, headers=headers)
+        except httpx.HTTPError as exc:
+            raise ApiError(503, ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE, "DiddiPay est indisponible.") from exc
+        if response.status_code >= 400:
+            raise self._error_from(response)
+        return response.json()
+
     async def get_payout_by_business_reference(self, business_reference: str) -> dict[str, Any] | None:
         self._require_configured()
         url = f"{self.base_url.rstrip('/')}/payouts"
