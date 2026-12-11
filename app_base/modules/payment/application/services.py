@@ -46,6 +46,7 @@ from app_base.modules.ride.application.rewards_release import (
     is_final_refusal,
     release_reservation,
 )
+from app_base.modules.ride.domain.entities import PaymentMethod as RidePaymentMethod
 from app_base.modules.ride.domain.entities import RideStatus
 from app_base.modules.ride.domain.interfaces import RideRepository
 from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
@@ -292,6 +293,10 @@ class PaymentService:
             amount=amount_collected,
             collected_at=now,
         )
+        # Ticket 470: the payment finally made is cash, so the ride is recorded as cash.
+        if ride.payment_method is not RidePaymentMethod.CASH:
+            ride.payment_method = RidePaymentMethod.CASH
+            await self.ride_repo.save(ride)
         await self._record_ride_settlement(ride, payment)
         await self._confirm_rewards_if_needed(ride, payment)
         await self._enqueue_rewards_event(ride, payment)
