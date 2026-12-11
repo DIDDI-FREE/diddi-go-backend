@@ -139,6 +139,19 @@ class SqlAlchemyRideRepository:
         row = result.scalar_one_or_none()
         return self._to_domain(row) if row is not None else None
 
+    async def list_abandoned(self, *, started_before: datetime, limit: int) -> list[Ride]:
+        """Rides still in progress or waiting that started before the given time (ticket 456)."""
+        result = await self._session.execute(
+            select(orm.RideModel)
+            .where(
+                orm.RideModel.status.in_([RideStatus.IN_PROGRESS.value, RideStatus.WAITING.value]),
+                orm.RideModel.started_at < started_before,
+            )
+            .order_by(orm.RideModel.started_at.asc())
+            .limit(limit),
+        )
+        return [self._to_domain(row) for row in result.scalars().all()]
+
     async def find_active_by_passenger_user_id(self, user_id: UUID) -> Ride | None:
         """Return the latest live ride owned by a passenger.
 
