@@ -268,6 +268,7 @@ class RideHistoryResponse(BaseModel):
 class RidePassengerResponse(BaseModel):
     id: UUID
     full_name: str | None = None
+    phone: str | None = None  # the passenger, an admin, or the assigned driver while the ride is live (ticket 510)
 
 
 class RideVehiclePublicResponse(BaseModel):
