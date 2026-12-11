@@ -22,7 +22,6 @@ from app_base.core.observability import setup_observability, worker_health
 from app_base.core.settings import settings
 from app_base.modules.auth.presentation.router import router as auth_router
 from app_base.modules.notification.presentation import router as notification_router
-from app_base.modules.observability.presentation.router import router as observability_router
 from app_base.modules.partner.presentation.internal_router import router as partner_internal_router
 from app_base.modules.partner.presentation.router import admin_router as partner_admin_router
 from app_base.modules.partner.presentation.router import router as partner_router
@@ -80,7 +79,6 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 
 app.include_router(auth_router, prefix="/v1")
 app.include_router(notification_router, prefix="/v1")
-app.include_router(observability_router, prefix="/v1")
 app.include_router(capabilities_router, prefix="/v1")
 app.include_router(me_offers_router, prefix="/v1")
 app.include_router(driver_bonuses_router, prefix="/v1")
