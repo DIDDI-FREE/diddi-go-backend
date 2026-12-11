@@ -292,7 +292,7 @@ class PaymentService:
             amount=amount_collected,
             collected_at=now,
         )
-        await self._record_ride_settlement(ride, payment.status)
+        await self._record_ride_settlement(ride, payment)
         await self._confirm_rewards_if_needed(ride, payment)
         await self._enqueue_rewards_event(ride, payment)
         log_event(
@@ -1044,7 +1044,7 @@ class PaymentService:
         )
         ride = await self.ride_repo.find_by_id(payment.ride_id)
         if ride is not None:
-            await self._record_ride_settlement(ride, payment.status)
+            await self._record_ride_settlement(ride, payment)
             await self._confirm_rewards_if_needed(ride, payment)
             await self._correct_rewards_if_needed(ride, payment)
             await self._reconcile_rewards_if_needed(ride, payment)
@@ -1420,12 +1420,15 @@ class PaymentService:
         )
         return _external_payment_payload(payment, next_action=next_action, ride=ride)
 
-    async def _record_ride_settlement(self, ride, payment_status: PaymentStatus) -> None:
+    async def _record_ride_settlement(self, ride, payment) -> None:
+        # The method actually collected decides, not the one chosen at ordering: a mobile money
+        # ride finally paid in cash still owes its commission (ticket 470).
+        payment_status = payment.status
         if ride.driver_id is None:
             return
         if ride.platform_commission is None or ride.driver_payout_estimate is None:
             return
-        if ride.payment_method.value == PaymentMethod.CASH.value and payment_status is PaymentStatus.COLLECTED:
+        if payment.method is PaymentMethod.CASH and payment_status is PaymentStatus.COLLECTED:
             await self.payment_repo.record_ledger_entry_once(
                 DriverLedgerEntry(
                     id=DriverLedgerEntry.new_id(),
@@ -1471,7 +1474,7 @@ class PaymentService:
                         rewards_campaign_id=ride.rewards_campaign_id,
                     )
             return
-        is_digital_payment = ride.payment_method.value == PaymentMethod.MOBILE_MONEY.value
+        is_digital_payment = payment.method is PaymentMethod.MOBILE_MONEY
         if is_digital_payment and payment_status is PaymentStatus.SUCCEEDED:
             await self.payment_repo.record_ledger_entry_once(
                 DriverLedgerEntry(

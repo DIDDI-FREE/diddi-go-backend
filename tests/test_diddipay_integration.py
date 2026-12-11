@@ -589,6 +589,9 @@ async def test_failed_mobile_money_can_switch_to_cash_for_same_completed_ride() 
     assert confirmed["status"] == "collected"
     assert repo.payment.method is PaymentDomainMethod.CASH
 
+    # Ticket 470: the ride was ordered in mobile money, but cash was collected: commission is due.
+    assert [e.entry_type for e in repo.ledger] == [WalletEntryType.PLATFORM_COMMISSION]
+
 
 @pytest.mark.asyncio
 async def test_failed_mobile_money_for_completed_ride_does_not_open_passenger_debt() -> None:
