@@ -39,6 +39,8 @@ from app_base.modules.ride.application.geoactivity import configure as geoactivi
 from app_base.modules.ride.application.geoactivity_worker import WORKER_NAME as GEOACTIVITY_WORKER
 from app_base.modules.ride.application.geoactivity_worker import geoactivity_loop
 from app_base.modules.ride.domain.surge import validate_surge
+from app_base.modules.ride.infra.abandoned_rides_worker import WORKER_NAME as ABANDONMENT_WORKER
+from app_base.modules.ride.infra.abandoned_rides_worker import ride_abandonment_loop
 from app_base.modules.ride.infra.diddifiles_client import DiddiFilesClient
 from app_base.modules.ride.infra.diddirewards_client import DiddiRewardsClient
 from app_base.modules.ride.infra.driver_location import RedisDriverLocationService
@@ -58,6 +60,22 @@ def _check_surge_override() -> None:
         validate_surge(settings.surge_multiplier_override, settings.pricing_surge_cap)
     except ValueError as exc:
         raise RuntimeError(f"SURGE_MULTIPLIER_OVERRIDE is invalid: {exc}") from exc
+
+
+def _start_abandonment_worker(app: FastAPI) -> asyncio.Task | None:
+    """Cancels rides left open for more than RIDE_ABANDONED_AFTER_HOURS (ticket 456)."""
+    enabled = settings.ride_abandoned_after_hours > 0
+    register_worker(ABANDONMENT_WORKER, enabled)
+    if not enabled:
+        return None
+    return asyncio.create_task(ride_abandonment_loop(app.state.redis), name=ABANDONMENT_WORKER)
+
+
+async def _stop_task(task: asyncio.Task | None) -> None:
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 @asynccontextmanager
@@ -145,6 +163,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     register_worker(FISSA_RETENTION_WORKER)
     app.state.fissa_retention_task = asyncio.create_task(fissa_retention_loop(), name=FISSA_RETENTION_WORKER)
 
+    # Cancels rides left open for more than RIDE_ABANDONED_AFTER_HOURS (ticket 456).
+    app.state.ride_abandonment_task = _start_abandonment_worker(app)
+
     app.state.capability_projection_task = None
     register_worker("capability-projection", settings.capability_projection_enabled)
     if settings.capability_projection_enabled:
@@ -202,6 +223,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             reservations_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await reservations_task
+        await _stop_task(app.state.ride_abandonment_task)
         app.state.fissa_retention_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await app.state.fissa_retention_task
