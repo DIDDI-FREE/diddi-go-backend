@@ -40,7 +40,7 @@ _ATTRIBUTE_FIELDS = {
 }
 _SECRET = re.compile(
     r"(?i)(bearer\s+[A-Za-z0-9._~+/=-]+|"
-    r"(password|secret|token|api[_-]?key|authorization)[\"']?\s*[:=]\s*[\"']?[^\s,\"'}]+)"
+    r"(password|secret|token|api[_-]?key|authorization)[\"']?\s*[:=]\s*[\"']?(?:bearer\s+)?[^\s,\"'}]+)"
 )
 
 
