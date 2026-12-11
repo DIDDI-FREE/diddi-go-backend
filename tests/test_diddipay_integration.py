@@ -242,6 +242,9 @@ class FakeRideRepo:
     async def find_by_id(self, ride_id):
         return self.ride if self.ride.id == ride_id else None
 
+    async def save(self, ride):
+        self.ride = ride
+
 
 class FakeDriverRepo:
     def __init__(self, driver_id: UUID, user_id: UUID) -> None:
@@ -591,6 +594,8 @@ async def test_failed_mobile_money_can_switch_to_cash_for_same_completed_ride() 
 
     # Ticket 470: the ride was ordered in mobile money, but cash was collected: commission is due.
     assert [e.entry_type for e in repo.ledger] == [WalletEntryType.PLATFORM_COMMISSION]
+    # The payment finally made is cash: the ride says cash too.
+    assert ride.payment_method is RidePaymentMethod.CASH
 
 
 @pytest.mark.asyncio
