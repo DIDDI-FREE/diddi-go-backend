@@ -167,6 +167,7 @@ class RideService:
                 traffic_status=traffic_status,
                 comfort=comfort.value,
                 stored_surge=rule.surge_multiplier if rule else None,
+                stored_mode=rule.surge_mode if rule else "floor",
                 override=self.surge_override,
                 commission_rate=Decimal(str(settings.diddigo_commission_rate)),
             )

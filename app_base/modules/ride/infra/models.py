@@ -473,6 +473,10 @@ class PricingRuleModel(Base):
     surge_multiplier: Mapped[Decimal] = mapped_column(
         Numeric(3, 2), nullable=False, default=Decimal("1.00"),
     )  # capped by product policy — see infra doc §plafond x1.6
+    # `floor`: compared with traffic and demand, the highest wins. `fixed`: replaces them (ticket 502).
+    surge_mode: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="floor", server_default=text("'floor'"),
+    )
     active_from: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()"),
     )
