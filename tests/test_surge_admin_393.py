@@ -278,6 +278,46 @@ async def test_put_on_an_unknown_city_is_a_404(client, backoffice) -> None:
     assert r.json()["error"]["code"] == "PRICING_RULE_NOT_FOUND"
 
 
+@pytest.fixture
+async def no_abidjan_rule():
+    """No rule for Abidjan / van, as on a fresh staging; what the PUT creates is removed."""
+    async with async_session_factory() as session:
+        await session.execute(delete(orm.PricingRuleModel).where(
+            orm.PricingRuleModel.city == "Abidjan", orm.PricingRuleModel.vehicle_category == "van"))
+        await session.commit()
+    yield
+    async with async_session_factory() as session:
+        await session.execute(delete(orm.PricingRuleModel).where(
+            orm.PricingRuleModel.city == "Abidjan", orm.PricingRuleModel.vehicle_category == "van"))
+        await session.commit()
+
+
+async def test_put_creates_the_rule_for_abidjan_when_there_is_none_483(client, backoffice, no_abidjan_rule) -> None:
+    r = await client.put(
+        "/internal/v1/admin/pricing/surge",
+        json={"city": "Abidjan", "vehicle_category": "van", "surge_multiplier": "1.25", "reason": "diddi-tests"},
+        headers=_write_headers(),
+    )
+
+    assert r.status_code == 200, r.text
+    assert (r.json()["stored_multiplier"], r.json()["effective_multiplier"], r.json()["source"]) == (1.25, 1.25, "rule")
+    overview = (await client.get("/internal/v1/admin/pricing/surge")).json()
+    row = next(x for x in overview["rules"] if x["city"] == "Abidjan" and x["vehicle_category"] == "van")
+    assert row["stored_multiplier"] == 1.25
+    async with async_session_factory() as session:
+        context = (await session.execute(
+            text("select context from audit.backoffice_events where target_id = :id"), {"id": row["rule_id"]},
+        )).scalar_one()
+    assert (context["previous"], context["new"]) == ("1.00", "1.25")
+
+
+async def test_get_says_how_the_multiplier_is_built_483(client, backoffice) -> None:
+    body = (await client.get("/internal/v1/admin/pricing/surge")).json()
+
+    assert "HIGHEST" in body["how_applied"]
+    assert "never lower" in body["how_applied"]
+
+
 async def test_put_needs_a_reason_and_the_request_headers(client, backoffice, pricing_rule) -> None:
     body = {"city": pricing_rule.city, "vehicle_category": "standard", "surge_multiplier": "1.20"}
     url = "/internal/v1/admin/pricing/surge"

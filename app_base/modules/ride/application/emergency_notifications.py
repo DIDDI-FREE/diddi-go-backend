@@ -75,6 +75,10 @@ class EmergencyNotificationService:
                 results.append(await self._send_whatsapp(ride, recipient, payload))
             elif recipient.channel == "sms":
                 results.append(await self._send_sms(ride, recipient, payload))
+        if not any(item["target"] == "support" and item["status"] == "sent" for item in results):
+            # Ticket 481: no support channel delivered. The caller is told (`support_notified`), and
+            # this line is the one to alert on: the passenger believes the support knows.
+            log_event("ride.emergency.support_unreachable", level="error", ride_id=ride.id)
         return results
 
     async def _send_sms(self, ride: Ride, recipient: EmergencyRecipient, payload: dict) -> dict:
@@ -160,7 +164,8 @@ class EmergencyNotificationService:
         return result
 
     def _failed(self, ride: Ride, recipient: EmergencyRecipient, error: str) -> dict:
-        result = _result(recipient, "failed", reason=error)
+        # The provider error (internal address, URL) goes to the log only, never to the caller (ticket 481).
+        result = _result(recipient, "failed", reason="delivery_failed")
         log_event(
             "ride.emergency.notification.failed",
             level="error",

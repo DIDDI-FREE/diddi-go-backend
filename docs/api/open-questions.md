@@ -120,6 +120,7 @@ Les champs détaillés sont dans x-contract de openapi.yaml. Une correction du c
 | `POST /internal/v1/drivers/{driver_id}/kyc/reject` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
 | `POST /internal/v1/drivers/vehicles/{vehicle_id}/kyv/approve` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
 | `POST /internal/v1/drivers/vehicles/{vehicle_id}/kyv/reject` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
+| `POST /internal/v1/rides/{ride_id}/cancel` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
 | `GET /internal/v1/admin/dispatch/config` | roles, state-before-after, request, errors, side-effects, dependency-failure |
 | `PUT /internal/v1/admin/dispatch/config` | roles, state-before-after, request, errors, retry, side-effects, dependency-failure |
 | `GET /internal/v1/admin/dispatch/priority-rules` | roles, state-before-after, request, errors, side-effects, dependency-failure |

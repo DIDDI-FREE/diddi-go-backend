@@ -431,7 +431,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 ## Inventaire HTTP
 
 <!-- generated:http-inventory:start -->
-154 chemins ; 169 opérations HTTP.
+155 chemins ; 170 opérations HTTP.
 
 | Méthode | Chemin | Opération | Réponses documentées |
 |---|---|---|---|
@@ -480,6 +480,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 | GET | `/internal/v1/fissa/funnel` | Fissa Funnel | 200, 422 |
 | GET | `/internal/v1/fissa/searches` | Fissa Searches | 200, 422 |
 | GET | `/internal/v1/ride-summary` | Get Ride Summary | 200, 422 |
+| POST | `/internal/v1/rides/{ride_id}/cancel` | Cancel Ride As Operator | 200, 422 |
 | GET | `/internal/v1/scores/rides/{ride_id}` | Get Ride Score Contract | 200, 422 |
 | GET | `/internal/v1/scores/users/{user_id}` | Get User Scores Contract | 200, 422 |
 | GET | `/internal/v1/support/ride/{ride_id}/context` | Get Ride Support Context | 200, 422 |

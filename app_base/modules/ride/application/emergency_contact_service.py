@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from uuid import UUID
 
 from app_base.core.error_codes import ErrorCode
@@ -29,6 +30,8 @@ class EmergencyContactService:
     ) -> dict:
         phone = _blank_to_none(phone)
         email = _blank_to_none(email)
+        if phone is not None:
+            phone = _validate_phone(phone)
         if phone is None and email is None:
             raise ApiError(
                 422,
@@ -68,3 +71,19 @@ def _blank_to_none(value: str | None) -> str | None:
         return None
     cleaned = value.strip()
     return cleaned or None
+
+
+# E.164, same rule as the auth module: '+', a non-zero digit, then 7 to 14 digits.
+_E164 = re.compile(r"^\+[1-9]\d{7,14}$")
+
+
+def _validate_phone(phone: str) -> str:
+    normalised = "".join(phone.split())  # tolerate "+225 07 00 00 00 00"
+    if not _E164.match(normalised):
+        raise ApiError(
+            422,
+            ErrorCode.INVALID_PHONE_FORMAT,
+            "Le numero doit etre au format international, ex. +2250700000000.",
+            {"field": "phone"},
+        )
+    return normalised

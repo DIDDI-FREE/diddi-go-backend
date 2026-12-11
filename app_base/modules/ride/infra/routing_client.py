@@ -244,13 +244,20 @@ class DiddiMapRoutingClient:
     def _with_traffic(result: RouteEstimateResult, payload: object) -> RouteEstimateResult:
         data = payload if isinstance(payload, dict) else {}
         traffic_duration = data.get("traffic_duration_s")
+        # Google time WITHOUT traffic, same route and same call (ticket 485). The jam ratio is
+        # Google vs Google. Never the OSRM duration: OSRM is ~35% optimistic and made every
+        # ratio look like a jam. No free-flow time means no usable traffic, not "no jam".
+        free_flow = data.get("traffic_free_flow_duration_s")
         if data.get("traffic_status") == "ok" and isinstance(traffic_duration, int | float) and traffic_duration > 0:
-            return replace(
-                result,
-                duration_seconds=int(traffic_duration),
-                normal_duration_seconds=result.duration_seconds,
-                traffic_status="ok",
-            )
+            if isinstance(free_flow, int | float) and free_flow > 0:
+                return replace(
+                    result,
+                    duration_seconds=int(traffic_duration),
+                    normal_duration_seconds=int(free_flow),
+                    traffic_status="ok",
+                )
+            log_event("diddimap.traffic.unavailable", level="warning", reason="free_flow_missing")
+            return replace(result, traffic_status="unavailable")
         log_event(
             "diddimap.traffic.unavailable",
             level="warning",
