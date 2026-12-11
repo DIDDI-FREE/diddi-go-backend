@@ -21,6 +21,7 @@ attempt fails, without a transaction or a lock.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -81,6 +82,27 @@ class RedisOfferStore:
         if raw_type == "set":
             return _uuid_set_from_raw_values(await self.redis.smembers(key))
         return set()
+
+    async def offers_for_driver(self, driver_user_id: UUID) -> list[tuple[UUID, int]]:
+        """The rides this driver still holds a valid offer for, with the whole seconds left (ticket 531).
+
+        An offer is only the driver's membership in a ride's wave key, which expires by itself, so this
+        scans those keys (a handful: they live 15 s). A declined, accepted or expired offer is gone
+        from its key and is not returned.
+        """
+        found: list[tuple[UUID, int]] = []
+        async for key in self.redis.scan_iter(match=f"{OFFER_KEY_PREFIX}*", count=100):
+            raw_key = key if isinstance(key, str) else key.decode()
+            try:
+                ride_id = UUID(raw_key[len(OFFER_KEY_PREFIX):])  # skips `rides:offer:tried:*`
+            except ValueError:
+                continue
+            if driver_user_id not in await self.current_offers(ride_id):
+                continue
+            remaining_ms = await self.redis.pttl(key)
+            if remaining_ms is not None and remaining_ms > 0:
+                found.append((ride_id, math.ceil(remaining_ms / 1000)))
+        return found
 
     async def close_offer(self, ride_id: UUID) -> None:
         """Withdraw the active offer wave (accepted, cancelled, or exhausted)."""

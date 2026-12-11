@@ -22,7 +22,9 @@ from app_base.core.deps import (
     driver_online_eligibility_service,
     driver_service,
     get_driver_locations,
+    get_offer_store,
     nearby_drivers_service,
+    ride_repo,
 )
 from app_base.core.observability import log_event
 from app_base.modules.auth.infra.models import UserModel
@@ -30,12 +32,15 @@ from app_base.modules.ride.application.capability_projection import DurableDrive
 from app_base.modules.ride.application.driver_online_eligibility import DriverOnlineEligibilityService
 from app_base.modules.ride.application.driver_service import DriverService
 from app_base.modules.ride.application.nearby_drivers import NearbyDriversService
-from app_base.modules.ride.domain.entities import ComfortLevel, DriverProfile, VehicleCategory
+from app_base.modules.ride.domain.entities import ComfortLevel, DriverProfile, RideStatus, VehicleCategory
 from app_base.modules.ride.infra.driver_location import RedisDriverLocationService
+from app_base.modules.ride.infra.offer_store import RedisOfferStore
+from app_base.modules.ride.infra.repositories import SqlAlchemyRideRepository
 from app_base.modules.ride.presentation.driver_schemas import (
     DriverKycApproveRequest,
     DriverKycRejectRequest,
     DriverKycResubmitRequest,
+    DriverOffersResponse,
     DriverProfileCreateRequest,
     DriverProfilePhotoUpdateRequest,
     DriverProfileResponse,
@@ -45,6 +50,7 @@ from app_base.modules.ride.presentation.driver_schemas import (
     VehicleKyvResubmitRequest,
     VehicleUpdateRequest,
 )
+from app_base.modules.ride.presentation.offer_payload import offer_payload
 from app_base.shared_kernel.types import GeoPoint
 
 router = APIRouter(prefix="/drivers", tags=["driver"])
@@ -220,6 +226,25 @@ async def resubmit_vehicle_kyv(
         user_id=current_user.id,
         **payload.model_dump(exclude_unset=True),
     )
+
+
+@router.get("/me/offers", response_model=DriverOffersResponse)
+async def my_offers(
+    offers: RedisOfferStore = Depends(get_offer_store),
+    rides: SqlAlchemyRideRepository = Depends(ride_repo),
+    current_user: UserModel = Depends(get_current_active_user),
+    _driver_profile: DriverProfile | None = Depends(require_business_driver),
+) -> dict:
+    """The offers this driver can still answer (ticket 531), for the app to call after a reconnect:
+    the WebSocket never replays a missed `ride.new_request`. An offer lives 15 s, so the list is
+    usually empty. `expires_in_seconds` is what is left, not the full window."""
+    data = []
+    for ride_id, seconds_left in await offers.offers_for_driver(current_user.id):
+        ride = await rides.find_by_id(ride_id)
+        if ride is None or ride.status != RideStatus.REQUESTED or ride.driver_id is not None:
+            continue
+        data.append(offer_payload(ride, seconds_left))
+    return {"data": data, "total_items": len(data)}
 
 
 @router.get("/me", response_model=DriverProfileResponse)

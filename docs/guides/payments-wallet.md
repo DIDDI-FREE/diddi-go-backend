@@ -67,7 +67,9 @@ Mobile Money et especes pour la meme course terminee.
 Une nouvelle tentative Mobile Money remplace l'intention echouee sans recreer
 la course. Le choix especes utilise ensuite la confirmation du chauffeur.
 Les anciennes routes `/v1/passenger/debts/*` restent exposees pour les donnees
-historiques, mais ne font pas partie du parcours MVP courant.
+historiques, mais ne font pas partie du parcours MVP courant. `GET
+/v1/passenger/debts` repond donc une **liste vide, volontairement** : aucun code
+ne cree plus de dette, ce n'est pas une erreur a corriger.
 
 Un top-up chauffeur n'est jamais un paiement de course. Les callbacks doivent
 etre idempotents et une reprise ne doit pas crediter deux fois le wallet.

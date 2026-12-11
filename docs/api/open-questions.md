@@ -13,7 +13,7 @@ Version : draft.2026-10-20. Décisions et questions maintenues à la main ; seul
 | Q05 | DÉCIDÉ PARTIELLEMENT — À VÉRIFIER | Même clé et même demande : retrouver le résultat initial sans doubler l'action ; même clé et détails différents : rejet. Portée, rétention et réponse pendant un traitement encore en cours : UNKNOWN. |
 | Q06 | UNKNOWN | Quel corps complet, versionnement, ordre et politique de redélivrance pour DiddiPay ? |
 | Q07 | DÉCIDÉ — À VÉRIFIER | Changer le bénéficiaire ou son numéro exige un nouveau devis de retrait ; le même devis ne doit pas permettre cette substitution. |
-| Q08 | DÉCIDÉ — À VÉRIFIER | Après reconnexion, récupérer et afficher les offres encore valides pour ce chauffeur ; ne pas réafficher une offre expirée ou devenue indisponible. Mécanisme de récupération non confirmé. |
+| Q08 | DÉCIDÉ — À VÉRIFIER | Après reconnexion, récupérer et afficher les offres encore valides pour ce chauffeur ; ne pas réafficher une offre expirée ou devenue indisponible. Mécanisme disponible : `GET /v1/drivers/me/offers` (ticket 531), à confirmer sur staging. |
 | Q09 | DÉCIDÉ PARTIELLEMENT — À VÉRIFIER | À expiration de l'accès, renouveler automatiquement via le refresh token et rétablir la connexion sans nouvelle saisie tant que le refresh reste valide ; aucune grâce pour le jeton d'accès expiré. Heartbeat, limites et protocole exact : UNKNOWN. |
 | Q10 | DÉCIDÉ — CAS LIMITES À TRAITER | Retenir WebSocket comme signal de changement et relire l'état courant par HTTP ; aucun compteur de révision par course dans le périmètre retenu. Ce choix remplace le tri par heure d'émission comme mécanisme principal de synchronisation. Les cas limites et limites de garantie sont consignés dans API_CONTRACT.md, section Synchronisation retenue. |
 | Q11 | UNKNOWN | Quelles transitions et erreurs exhaustives pour les états autres que RideStatus ? Voir les états dans API_CONTRACT.md. |
@@ -156,6 +156,7 @@ Les champs détaillés sont dans x-contract de openapi.yaml. Une correction du c
 | `PATCH /v1/drivers/me/profile-photo` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
 | `PUT /v1/drivers/me/vehicle` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
 | `POST /v1/drivers/vehicles/{vehicle_id}/kyv/resubmit` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
+| `GET /v1/drivers/me/offers` | roles, state-before-after, request, errors, side-effects, dependency-failure |
 | `GET /v1/drivers/me` | roles, state-before-after, request, errors, side-effects, dependency-failure |
 | `GET /v1/drivers/kyc` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
 | `GET /v1/drivers/{driver_id}/kyc` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
