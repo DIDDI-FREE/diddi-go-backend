@@ -479,6 +479,7 @@ async def mark_passenger_no_show(
     ride_id: UUID,
     service: RideService = Depends(ride_service),
     matching: MatchingService = Depends(matching_service),
+    push_notifications: PushNotificationService = Depends(push_notification_service),
     current_user: UserModel = Depends(get_current_user),
     _driver_profile: DriverProfile | None = Depends(require_business_driver),
 ) -> dict:
@@ -489,6 +490,7 @@ async def mark_passenger_no_show(
     )
     await matching.release_driver(await service.load_ride(ride_id))
     await manager.broadcast_status_changed(ride_id, RideStatus.CANCELLED_BY_DRIVER.value)
+    await _push_cancellation(push_notifications, service, ride_id, current_user.id)
     return result
 
 
@@ -507,6 +509,33 @@ async def stop_waiting(
     await manager.broadcast_status_changed(ride_id, RideStatus.IN_PROGRESS.value)
     await manager.broadcast_waiting_changed(ride_id, result)
     return result
+
+
+async def _push_cancellation(
+    push: PushNotificationService, service: RideService, ride_id: UUID, actor_user_id: UUID,
+) -> None:
+    """Tell the other side that a ride was cancelled, even if its app is in the background (ticket 509).
+
+    The WebSocket event only reaches sockets that subscribed to the ride. Whoever cancelled is not
+    pushed; a cancel by neither side (support) pushes both. Never fails the request.
+    """
+    try:
+        user_ids, _route = await service.live_update_target(ride_id)
+        passenger_id, driver_id = user_ids[0], (user_ids[1] if len(user_ids) > 1 else None)
+        if actor_user_id == passenger_id:
+            text, targets = "Le passager a annule la course.", [driver_id]
+        elif actor_user_id == driver_id:
+            text, targets = "Le chauffeur a annule la course.", [passenger_id]
+        else:
+            text, targets = "La course a ete annulee par le support.", [passenger_id, driver_id]
+        for target in targets:
+            if target is not None:
+                await push.send_ride_update(
+                    user_id=target, ride_id=ride_id, event="ride.cancelled", title="Course annulee", body=text,
+                )
+    except Exception as exc:  # a push is a courtesy on top of the WebSocket event
+        log_event("push.ride_update.failed", level="error", ride_id=ride_id, update="ride.cancelled",
+                  reason="cancel_push_error", error_type=type(exc).__name__)
 
 
 async def _push_driver_update(
@@ -636,6 +665,7 @@ async def cancel_ride(
     payload: RideCancelRequest,
     service: RideService = Depends(ride_service),
     matching: MatchingService = Depends(matching_service),
+    push_notifications: PushNotificationService = Depends(push_notification_service),
     current_user: UserModel = Depends(get_current_user),
 ) -> dict:
     result = await service.cancel(
@@ -648,6 +678,7 @@ async def cancel_ride(
     # ride never leaves a driver pinned or an offer dangling.
     await matching.release_driver(await service.load_ride(ride_id))
     await manager.broadcast_status_changed(ride_id, result["status"])
+    await _push_cancellation(push_notifications, service, ride_id, current_user.id)
     return result
 
 

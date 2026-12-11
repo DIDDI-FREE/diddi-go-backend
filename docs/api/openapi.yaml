@@ -14663,6 +14663,11 @@ components:
           - type: string
           - type: 'null'
           title: Full Name
+        phone:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Phone
       type: object
       required:
       - id

@@ -501,6 +501,24 @@ class RideService:
                 self.pricing_policy.comfort_multiplier(ride.comfort_level.value)
             )
         payload["stops"] = [_stop_payload(stop) for stop in await self.ride_repo.list_stops(ride.id)]
+        payload["passenger"] = await self._passenger_payload(ride, viewer_role=viewer_role)
+        return payload
+
+    async def _passenger_payload(self, ride: Ride, *, viewer_role: str) -> dict:
+        """The passenger's name and phone (ticket 510). The passenger and an admin always see them; the
+        assigned driver only while the ride is live (no number kept after the trip). A placeholder phone
+        (`+000...`) counts as none, like for payments."""
+        payload = {"id": str(ride.passenger_user_id), "full_name": None, "phone": None}
+        visible = viewer_role in {"admin", "passenger"} or (
+            viewer_role == "driver" and ride.status in _LIVE_RIDE_STATUSES
+        )
+        if not visible or self.user_repo is None:
+            return payload
+        user = await self.user_repo.find_by_id(ride.passenger_user_id)
+        if user is None:
+            return payload
+        payload["full_name"] = user.full_name
+        payload["phone"] = user.phone if user.phone and not user.phone.startswith("+000") else None
         return payload
 
     async def _driver_payload(self, ride: Ride) -> dict | None:
@@ -1742,6 +1760,12 @@ def _shown_duration_seconds(ride: Ride) -> int | None:
     return ride.duration_seconds
 
 
+# A ride the driver is working on: from the moment a driver is assigned until the trip ends.
+_LIVE_RIDE_STATUSES = frozenset({
+    RideStatus.MATCHED, RideStatus.DRIVER_EN_ROUTE, RideStatus.ARRIVED, RideStatus.IN_PROGRESS, RideStatus.WAITING,
+})
+
+
 def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -> dict:
     money_visible = _money_visible(ride, viewer_role)
     analytics_visible = viewer_role == "admin"
@@ -1752,7 +1776,7 @@ def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -
         "id": str(ride.id),
         "status": ride.status.value,
         "completion_reason": ride.completion_reason,
-        "passenger": {"id": str(ride.passenger_user_id), "full_name": None},
+        "passenger": {"id": str(ride.passenger_user_id), "full_name": None, "phone": None},  # filled by _detail_payload
         "driver": driver,
         "pickup": _point_payload(ride.pickup_location, ride.pickup_address),
         "dropoff": _point_payload(ride.dropoff_location, ride.dropoff_address),
