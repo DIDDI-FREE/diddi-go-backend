@@ -29,6 +29,29 @@ DocumentType = Literal[
 ]
 
 
+class DriverOfferPickup(BaseModel):
+    lat: float | None = None
+    lng: float | None = None
+    address: str | None = None
+
+
+class DriverOfferResponse(BaseModel):
+    """Same content as the WebSocket `ride.new_request` (ticket 531)."""
+
+    ride_id: UUID
+    pickup: DriverOfferPickup
+    dropoff_address: str | None = None
+    vehicle_category: str
+    comfort_level: str
+    payment_method: str
+    expires_in_seconds: int = Field(description="Whole seconds left before the offer expires.")
+
+
+class DriverOffersResponse(BaseModel):
+    data: list[DriverOfferResponse]
+    total_items: int
+
+
 class DriverProfileCreateRequest(BaseModel):
     license_number: str = Field(min_length=1, max_length=50)
     legal_name: str | None = Field(default=None, min_length=1, max_length=160)

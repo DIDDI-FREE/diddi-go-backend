@@ -6,6 +6,20 @@ Profil valide + vehicule valide + solde suffisant -> en ligne
 -> code passager -> course -> fin -> paiement/gain
 ```
 
+## Parametres du chauffeur et du prix (valeurs actuelles)
+
+- **Fenetre d'une offre : 15 secondes**, une **valeur fixe dans le code**
+  (`OFFER_TTL_SECONDS`, `ride/infra/offer_store.py`), pas un reglage Portainer. La
+  changer demande une modification du code et un deploiement.
+- **Commission DiddiGo : 18 %**, un vrai reglage : la variable `DIDDIGO_COMMISSION_RATE`
+  (0.18 par defaut). Le taux est copie dans le devis puis dans la course : un
+  changement ne touche pas les courses deja commandees. Le peage et le parking
+  ne portent pas de commission.
+- Les evenements `driver.balance_below_minimum` et `driver.gps_spoofing_detected`
+  **ne sont pas envoyes** par DiddiGo. L'application lit l'evenement `wallet.changed`
+  puis `can_go_online` dans `GET /v1/me/capabilities`.
+- Apres une coupure, `GET /v1/drivers/me/offers` rend les offres encore valides.
+
 ## Notifications d'offres (D9)
 
 Le téléphone doit enregistrer son jeton FCM actuel via `/v1/devices/register`

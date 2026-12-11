@@ -7623,6 +7623,37 @@ paths:
         retry: UNKNOWN — ne pas supposer une idempotence métier.
         side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
         dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
+  /v1/drivers/me/offers:
+    get:
+      tags:
+      - driver
+      summary: My Offers
+      description: 'The offers this driver can still answer (ticket 531), for the app to call after a reconnect:
+
+        the WebSocket never replays a missed `ride.new_request`. An offer lives 15 s, so the list is
+
+        usually empty. `expires_in_seconds` is what is left, not the full window.'
+      operationId: my_offers_v1_drivers_me_offers_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriverOffersResponse'
+      security:
+      - OAuth2PasswordBearer: []
+      x-contract:
+        source: app.openapi() ; opération my_offers_v1_drivers_me_offers_get
+        purpose: My Offers
+        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
+        state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
+        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
+        response: Schémas ci-dessus.
+        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
+        retry: Lecture à renouveler ; consommation des contextes de retour à vérifier.
+        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
+        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
   /v1/drivers/me:
     get:
       tags:
@@ -12133,6 +12164,76 @@ components:
           title: National Id Expires At
       type: object
       title: DriverKycResubmitRequest
+    DriverOfferPickup:
+      properties:
+        lat:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Lat
+        lng:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Lng
+        address:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Address
+      type: object
+      title: DriverOfferPickup
+    DriverOfferResponse:
+      properties:
+        ride_id:
+          type: string
+          format: uuid
+          title: Ride Id
+        pickup:
+          $ref: '#/components/schemas/DriverOfferPickup'
+        dropoff_address:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Dropoff Address
+        vehicle_category:
+          type: string
+          title: Vehicle Category
+        comfort_level:
+          type: string
+          title: Comfort Level
+        payment_method:
+          type: string
+          title: Payment Method
+        expires_in_seconds:
+          type: integer
+          title: Expires In Seconds
+          description: Whole seconds left before the offer expires.
+      type: object
+      required:
+      - ride_id
+      - pickup
+      - vehicle_category
+      - comfort_level
+      - payment_method
+      - expires_in_seconds
+      title: DriverOfferResponse
+      description: Same content as the WebSocket `ride.new_request` (ticket 531).
+    DriverOffersResponse:
+      properties:
+        data:
+          items:
+            $ref: '#/components/schemas/DriverOfferResponse'
+          type: array
+          title: Data
+        total_items:
+          type: integer
+          title: Total Items
+      type: object
+      required:
+      - data
+      - total_items
+      title: DriverOffersResponse
     DriverProfessionalProfileResponse:
       properties:
         type:

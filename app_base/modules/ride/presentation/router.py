@@ -49,6 +49,7 @@ from app_base.modules.ride.infra.repositories import (
     SqlAlchemyRideRepository,
     SqlAlchemyVehicleRepository,
 )
+from app_base.modules.ride.presentation.offer_payload import offer_payload
 from app_base.modules.ride.presentation.schemas import (
     EarlyStopResponse,
     PlaceSearchResponseItem,
@@ -82,28 +83,12 @@ router = APIRouter(prefix="/rides", tags=["ride"])
 places_router = APIRouter(prefix="/places", tags=["places"])
 
 
-def _offer_payload(ride: Ride) -> dict:
-    return {
-        "ride_id": str(ride.id),
-        "pickup": {
-            "lat": ride.pickup_location.lat if ride.pickup_location else None,
-            "lng": ride.pickup_location.lng if ride.pickup_location else None,
-            "address": ride.pickup_address,
-        },
-        "dropoff_address": ride.dropoff_address,
-        "vehicle_category": ride.vehicle_category.value,
-        "comfort_level": ride.comfort_level.value,
-        "payment_method": ride.payment_method.value,
-        "expires_in_seconds": OFFER_TTL_SECONDS,
-    }
-
-
 async def _send_offer_wave(
     ride: Ride,
     driver_user_ids: list[UUID],
     push_notifications: PushNotificationService,
 ) -> None:
-    payload = _offer_payload(ride)
+    payload = offer_payload(ride)
     for driver_user_id in driver_user_ids:
         await manager.send_new_request(driver_user_id, payload)
         await push_notifications.send_ride_offer(driver_user_id=driver_user_id, payload=payload)

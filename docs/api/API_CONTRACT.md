@@ -57,7 +57,7 @@ Les erreurs indiquées sont les principales erreurs connues, pas une liste exhau
 |---|---|---|---|
 | `POST /v1/rides/pricing/estimate` | Utilisateur authentifié, trajet valide | Devis avec `quote_id`, `expires_at` | Un nouveau trajet exige un nouveau devis ; panne DiddiMap explicite |
 | `POST /v1/rides` | Passager, devis valide non consommé | Création et matching ; offre éventuelle aux chauffeurs | Garantie après perte de réponse `UNKNOWN` ; ne pas supposer une clé d'idempotence client |
-| `GET /v1/rides/{ride_id}` | Propriétaire, chauffeur affecté ou admin | État de référence ; visibilité des données selon le rôle | Lecture de resynchronisation après mutation ou reconnexion |
+| `GET /v1/rides/{ride_id}` | Propriétaire, chauffeur affecté ou admin | État de référence ; visibilité des données selon le rôle. Pour le chauffeur, les montants (tarif, commission, gain net) ne sont visibles que si la course est `in_progress` ou `completed` (volontaire). Le nom et le téléphone du passager ne sont donnés au chauffeur que pendant la course en cours (`matched` à `waiting`) | Lecture de resynchronisation après mutation ou reconnexion |
 | `POST /v1/rides/{ride_id}/accept` | Chauffeur autorisé par le matching | Affectation si l'offre est encore recevable | Ne pas considérer la réception d'une offre comme une réservation |
 | `POST /v1/rides/{ride_id}/arrive` | Chauffeur affecté/admin ; position récente dans le rayon admis | `arrived`, début de l'attente pré-course | `ARRIVAL_INVALID_RIDE_STATUS`, `DRIVER_LOCATION_REQUIRED`, `DRIVER_TOO_FAR_FROM_PICKUP` |
 | `POST /v1/rides/{ride_id}/start` | Chauffeur affecté/admin, code passager à six chiffres | `in_progress`, calcul de l'attente pré-course | Mauvais code : 422 ; blocage persistant : 423 ; pas de retry aveugle |
@@ -66,7 +66,7 @@ Les erreurs indiquées sont les principales erreurs connues, pas une liste exhau
 | `POST /v1/rides/{ride_id}/waiting/stop` | Chauffeur affecté/admin | `in_progress`, montant d'attente calculé | Relire la course ; une reprise via `PATCH /status` est refusée |
 | `POST /v1/rides/{ride_id}/location-samples` | Chauffeur affecté ; 1 à 120 points | Trace durable, `accepted_samples`, `batch_id`, `replayed` | Même corps et même UUID : rejeu ; corps différent : `409 GPS_BATCH_IDEMPOTENCY_CONFLICT` |
 | `POST /v1/rides/{ride_id}/supplements` | Chauffeur affecté/admin | Proposition `pending`, sans facturation immédiate | Aucun identifiant client de déduplication documenté |
-| `PATCH /v1/rides/{ride_id}/destination` | Passager propriétaire/admin ; course `requested` à `waiting` (sinon `409 RIDE_NOT_ACTIVE`) | Corps `{dropoff: {lat, lng, address}}`. Le prix estimé est recalculé du départ vers la nouvelle destination ; la remise d'une offre garde son montant. Répond le détail de la course. Événement `ride.destination_changed` aux abonnés (nouvelle destination, sans montant) : relire la course pour le prix | Même corps rejoué : même résultat |
+| `PATCH /v1/rides/{ride_id}/destination` | Passager propriétaire/admin ; statuts autorisés : `requested`, `matched`, `driver_en_route`, `arrived`, `in_progress`, `waiting` (sinon `409 RIDE_NOT_ACTIVE`). Le passager change seul : **aucun accord du chauffeur** n'est demandé | Corps `{dropoff: {lat, lng, address}}`. Le nouveau prix est calculé du **départ** (point de prise en charge) vers la nouvelle destination, escales comprises : c'est le prix de référence de la course. La remise d'une offre garde son montant. Répond le détail de la course. Événement `ride.destination_changed` aux abonnés (nouvelle destination, sans montant) : relire la course pour le prix | Même corps rejoué : même résultat |
 | `POST /v1/rides/{ride_id}/supplements/{supplement_id}/decision` | Passager propriétaire/admin ; course in_progress ou waiting | `accepted` ou `disputed` ; seules les lignes acceptées modifient le total, la commission et le gain net du chauffeur (péage et parking sans commission) | Même décision idempotente tant que la course est active ; changement terminal : `409 SUPPLEMENT_ALREADY_DECIDED` |
 | `PATCH /v1/rides/{ride_id}/status` | Chauffeur affecté/admin, transition autorisée | Fin normale via `completed`, calcul du prix | Répéter `completed` retourne la course déjà terminée ; ne pas utiliser cette route pour contourner `/start` |
 | `POST /v1/rides/{ride_id}/cancel` | Participant/admin, course non terminale | Statut d'annulation passager ou chauffeur selon acteur/motif | Déjà annulée : `409 RIDE_ALREADY_CANCELLED` ; relire la course |
@@ -78,6 +78,16 @@ Les erreurs indiquées sont les principales erreurs connues, pas une liste exhau
 passager doit envoyer `passenger`, DiddiGo Plus doit envoyer `driver`. Cette
 précision évite une réponse ambiguë lorsqu'une même identité possède une course
 active dans chaque rôle.
+
+`GET /v1/drivers/me/offers` (chauffeur avec profil actif) rend les offres que le
+chauffeur peut encore accepter, avec le même contenu que l'événement
+`ride.new_request` (`ride_id`, `pickup`, `dropoff_address`, `vehicle_category`,
+`comfort_level`, `payment_method`) et `expires_in_seconds` = les secondes qui
+restent, pas la fenêtre complète. Réponse `{data: [...], total_items}`, liste vide
+s'il n'y a rien. Une offre dure 15 secondes (valeur fixe dans le code, pas un
+réglage) : l'application l'appelle après chaque reconnexion, car le WebSocket ne
+rejoue jamais un événement manqué. Une offre refusée, acceptée, expirée, ou dont
+la course n'attend plus de chauffeur, n'est pas rendue.
 
 ### Arrêt anticipé
 
@@ -327,12 +337,13 @@ Stratégie client retenue (Q10), sans garantie de snapshot atomique ni preuve d'
 4. Après ACK, relire GET /v1/rides/{ride_id} et les suppléments si nécessaires ; ignorer les réponses HTTP locales devenues obsolètes.
 5. Déclencher une relecture sur notification ; ne pas rejouer une addition de frais ou une transition irréversible depuis un événement.
 6. Vérifier la présence chauffeur avant de la rétablir par HTTP : la déconnexion peut l'avoir désactivée.
+7. Chauffeur : appeler `GET /v1/drivers/me/offers` pour récupérer les offres encore valides manquées pendant la coupure.
 
 Il n'existe pas de clé de déduplication universelle : certains événements n'ont ni at, ni status, et ride.supplement_changed imbrique ride_id. Les identifiants ciblent une lecture, sans prouver l'unicité d'une livraison.
 
-Pendant une coupure, le polling de la course toutes les 15 secondes est une convention client proposée à adapter aux limites ; ce n'est ni une fréquence garantie ni un mécanisme de récupération des offres perdues.
+Pendant une coupure, le polling de la course toutes les 15 secondes est une convention client proposée à adapter aux limites ; ce n'est ni une fréquence garantie ni un mécanisme de récupération des offres perdues : pour les offres, le chauffeur utilise `GET /v1/drivers/me/offers`.
 
-Replay des offres, séquences, heartbeats et cohérence inter-instance restent des questions ouvertes.
+Replay des événements, séquences, heartbeats et cohérence inter-instance restent des questions ouvertes.
 
 <a id="states"></a>
 
@@ -431,7 +442,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 ## Inventaire HTTP
 
 <!-- generated:http-inventory:start -->
-155 chemins ; 170 opérations HTTP.
+156 chemins ; 171 opérations HTTP.
 
 | Méthode | Chemin | Opération | Réponses documentées |
 |---|---|---|---|
@@ -530,6 +541,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 | POST | `/v1/drivers/kyc/resubmit` | Resubmit Kyc | 200, 422 |
 | GET | `/v1/drivers/me` | Get My Profile | 200 |
 | GET | `/v1/drivers/me/bonuses` | Get My Driver Bonuses | 200 |
+| GET | `/v1/drivers/me/offers` | My Offers | 200 |
 | PATCH | `/v1/drivers/me/profile-photo` | Update My Profile Photo | 200, 422 |
 | PUT | `/v1/drivers/me/vehicle` | Update My Vehicle | 200, 422 |
 | GET | `/v1/drivers/me/wallet` | Get My Wallet | 200 |
@@ -629,7 +641,7 @@ Cas limites à traiter et vérifier séparément, sans présenter leurs solution
 | Coupure, token expiré ou reprise de l'application | Renouveler la session si possible, reconnecter, réabonner et relire HTTP ; Q09 reste à vérifier. |
 | Notification manquée, dupliquée ou tardive | La relecture récupère l'état courant sans rejouer l'action ; la détection d'une notification entièrement manquée reste à préciser. |
 | HTTP indisponible ou limité | Ne pas présenter l'ancien état comme fraîchement confirmé ; politique de reprise et regroupement des lectures à préciser. |
-| Offre chauffeur manquée | Q08 reste applicable ; relire une course connue ne remplace pas un mécanisme de récupération des offres encore valides. |
+| Offre chauffeur manquée | Appeler `GET /v1/drivers/me/offers` après la reconnexion (ticket 531) : relire une course connue ne rend pas les offres encore valides. |
 | Plusieurs processus serveur | Les abonnements locaux ne garantissent pas la diffusion entre processus ; cette limite reste ouverte. |
 
 Cette stratégie simplifie le périmètre mais ne garantit pas, à elle seule, l'absence de lectures obsolètes ou de notifications perdues. Les cas limites sont suivis, pas considérés résolus ni supprimés des exigences déjà validées.
