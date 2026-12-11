@@ -11032,6 +11032,14 @@ paths:
           - type: string
           - type: 'null'
           title: Context
+      - name: return_context
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Return Context
       responses:
         '200':
           description: Successful Response
@@ -11109,6 +11117,14 @@ paths:
           - type: string
           - type: 'null'
           title: Context
+      - name: return_context
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Return Context
       responses:
         '200':
           description: Successful Response

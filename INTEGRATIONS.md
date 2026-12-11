@@ -181,3 +181,5 @@ No Redis Stream or pub/sub consumer exists in `app_base/` (no `xadd`, no `xread*
 - **Service-key header to DiddiFreeID** (`IDENTITY_SERVICE_KEY` → `X-Service-Key` on the profile call): whether DiddiFreeID still uses it is not verified.
 - **`docs/DIDDIREWARDS-INTEGRATION.md`** is behind the code (lists reserve/confirm as not done). Newer notes: `docs/DIDDIREWARDS-HANDOFF-2026-11-24.md` (not read).
 - `.env.example` and `docs/configuration/CONFIGURATION_REFERENCE.md` were not read; env var names above come from `app_base/core/settings.py` and the client files.
+
+Quote (`POST /v1/rides/pricing/estimate`): `base_fare`, `distance_fare` and `duration_fare` are before the surge. `surge_amount` (whole FCFA, ticket 474) is the surge part of `estimated_fare`; 0 without surge or when the minimum fare applies.

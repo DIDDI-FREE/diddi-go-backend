@@ -81,6 +81,7 @@ async def test_pricing_estimate_matches_contract_shape(client, passenger) -> Non
         "currency",
         "distance_km",
         "duration_seconds",
+        "surge_amount",
         "surge_multiplier",
         "surge_cap",
         "comfort_multiplier",

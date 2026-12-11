@@ -2084,9 +2084,16 @@ def _pricing_response(
     comfort_multiplier: Decimal | None = None,
     extras: dict | None = None,
 ) -> dict:
+    total = pricing["total_fare"]
+    # Ticket 474: the parts are shown before the surge, so the apps need the surge as its own line.
+    # Nothing to show when the minimum fare decided the total or the multiplier is 1.
+    surge_amount = 0
+    if surge_multiplier > 1 and not (extras or {}).get("minimum_fare_applied"):
+        surge_amount = xof_int(total - xof(total / surge_multiplier))
     return {
         **(extras or {}),
-        "estimated_fare": xof_int(pricing["total_fare"]),
+        "estimated_fare": xof_int(total),
+        "surge_amount": surge_amount,
         "currency": "XOF",
         "distance_km": float(distance_km),
         "duration_seconds": duration_seconds,
