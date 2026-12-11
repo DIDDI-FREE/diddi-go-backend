@@ -411,6 +411,7 @@ class PricingRule:
     surge_multiplier: Decimal = Decimal("1.00")
     active_from: datetime | None = None
     active_to: datetime | None = None
+    surge_mode: str = "floor"  # "floor": highest of traffic, demand, this; "fixed": replaces them (ticket 502)
 
 
 @dataclass

@@ -15546,6 +15546,14 @@ components:
           type: string
           title: Source
           description: '`env_override`, `rule` or `default`.'
+        mode:
+          type: string
+          enum:
+          - floor
+          - fixed
+          title: Mode
+          description: '`floor`: the highest of traffic, demand and this value. `fixed`: this value replaces them.'
+          default: floor
       type: object
       required:
       - rule_id
@@ -15577,6 +15585,16 @@ components:
           maxLength: 500
           minLength: 3
           title: Reason
+        mode:
+          anyOf:
+          - type: string
+            enum:
+            - floor
+            - fixed
+          - type: 'null'
+          title: Mode
+          description: 'Omitted: keep the rule''s current mode (`floor` for a new rule). `fixed` replaces traffic
+            and demand with the value (1.00 switches the surge off); `floor` compares it with them.'
       type: object
       required:
       - city

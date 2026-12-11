@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -18,6 +19,10 @@ class SurgeRuleView(BaseModel):
     stored_multiplier: float = Field(description="Value stored on the active rule.")
     effective_multiplier: float = Field(description="Value applied to new quotes.")
     source: str = Field(description="`env_override`, `rule` or `default`.")
+    mode: Literal["floor", "fixed"] = Field(
+        default="floor",
+        description="`floor`: the highest of traffic, demand and this value. `fixed`: this value replaces them.",
+    )
 
 
 class SurgeOverview(BaseModel):
@@ -35,3 +40,8 @@ class SurgeUpdateRequest(BaseModel):
     vehicle_category: VehicleCategory
     surge_multiplier: Decimal = Field(ge=SURGE_FLOOR, le=Decimal("3.00"), decimal_places=2)
     reason: str = Field(min_length=3, max_length=500)
+    mode: Literal["floor", "fixed"] | None = Field(
+        default=None,
+        description="Omitted: keep the rule's current mode (`floor` for a new rule). `fixed` replaces traffic and "
+        "demand with the value (1.00 switches the surge off); `floor` compares it with them.",
+    )

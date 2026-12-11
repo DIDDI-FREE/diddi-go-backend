@@ -137,6 +137,7 @@ def price_quote(
     stored_surge: Decimal | None,
     override: Decimal | None,
     commission_rate: Decimal,
+    stored_mode: str = "floor",
 ) -> tuple[dict, Decimal, dict]:
     """A quote: the priced parts, the multiplier applied, and the extra fields to show the app.
 
@@ -146,13 +147,20 @@ def price_quote(
     traffic_known = traffic_status == "ok" and bool(normal_duration_seconds)
     traffic = traffic_multiplier(policy, duration_seconds, normal_duration_seconds if traffic_known else None)
     manual = min(max(stored_surge or _ONE, _ONE), policy.surge_cap)
-    multiplier = applied_multiplier(policy, traffic=traffic, manual=manual, override=override)
+    fixed = stored_mode == "fixed" and stored_surge is not None
+    if fixed and override is None:
+        # Ticket 502: the operator's value replaces traffic and demand (1.00 switches surge off).
+        multiplier = min(max(stored_surge, _ONE), policy.surge_cap)
+    else:
+        multiplier = applied_multiplier(policy, traffic=traffic, manual=manual, override=override)
     pricing = price_trip(
         policy, distance_km=distance_km, duration_seconds=duration_seconds, comfort=comfort,
         multiplier=multiplier, commission_rate=commission_rate,
     )
     if override is not None:
         source = "env_override"
+    elif fixed:
+        source = "rule"
     elif multiplier > _ONE and multiplier == traffic:
         source = "traffic"
     elif multiplier > _ONE:
