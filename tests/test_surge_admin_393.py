@@ -311,6 +311,43 @@ async def test_put_creates_the_rule_for_abidjan_when_there_is_none_483(client, b
     assert (context["previous"], context["new"]) == ("1.00", "1.25")
 
 
+async def test_put_sets_the_fixed_mode_and_an_omitted_mode_keeps_it_502(client, backoffice, pricing_rule) -> None:
+    url = "/internal/v1/admin/pricing/surge"
+    base = {"city": pricing_rule.city, "vehicle_category": "standard", "reason": "diddi-tests"}
+
+    first = await client.put(url, json={**base, "surge_multiplier": "1.00", "mode": "fixed"}, headers=_write_headers())
+    assert first.status_code == 200, first.text
+    assert (first.json()["mode"], first.json()["stored_multiplier"]) == ("fixed", 1.0)
+
+    kept = await client.put(url, json={**base, "surge_multiplier": "1.10"}, headers=_write_headers())  # no mode
+    assert (kept.json()["mode"], kept.json()["stored_multiplier"]) == ("fixed", 1.1)
+
+    overview = (await client.get(url)).json()
+    assert _row(overview, pricing_rule.city)["mode"] == "fixed"
+
+    back = await client.put(url, json={**base, "surge_multiplier": "1.10", "mode": "floor"}, headers=_write_headers())
+    assert back.json()["mode"] == "floor"
+    async with async_session_factory() as session:
+        contexts = (await session.execute(
+            text("select context from audit.backoffice_events where target_id = :id order by created_at"),
+            {"id": pricing_rule.id},
+        )).scalars().all()
+    assert [(c["previous_mode"], c["new_mode"]) for c in contexts] == [
+        ("floor", "fixed"), ("fixed", "fixed"), ("fixed", "floor"),
+    ]
+
+
+async def test_put_refuses_an_unknown_mode_502(client, backoffice, pricing_rule) -> None:
+    r = await client.put(
+        "/internal/v1/admin/pricing/surge",
+        json={"city": pricing_rule.city, "vehicle_category": "standard", "surge_multiplier": "1.2",
+              "reason": "test", "mode": "magic"},
+        headers=_write_headers(),
+    )
+
+    assert r.status_code == 422, r.text
+
+
 async def test_get_says_how_the_multiplier_is_built_483(client, backoffice) -> None:
     body = (await client.get("/internal/v1/admin/pricing/surge")).json()
 

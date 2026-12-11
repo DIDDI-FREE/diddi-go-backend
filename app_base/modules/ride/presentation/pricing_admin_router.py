@@ -35,9 +35,10 @@ _PRICED_CITY = "Abidjan"
 _NEW_RULE_BASE_FARE = Decimal("250")
 _NEW_RULE_PRICE_PER_KM = Decimal("240")
 _HOW_APPLIED = (
-    "A quote uses the HIGHEST of the traffic multiplier, the demand multiplier and the manual rule, "
-    "capped at `cap`. A manual rule can raise the price above traffic, never lower it. "
-    "`env_override`, when set, replaces all of them (1.00 switches surge off)."
+    "Mode `floor` (default): a quote uses the HIGHEST of the traffic multiplier, the demand multiplier and the "
+    "rule, capped at `cap`; the rule can raise the price above traffic, never lower it. "
+    "Mode `fixed`: the rule's value REPLACES traffic and demand (1.00 switches surge off), capped at `cap`. "
+    "`env_override`, when set, replaces everything."
 )
 
 router = APIRouter(prefix="/internal/v1/admin/pricing", tags=["internal-pricing-admin"])
@@ -56,6 +57,7 @@ def _rule_view(rule: PricingRule) -> SurgeRuleView:
         stored_multiplier=float(rule.surge_multiplier),
         effective_multiplier=float(effective),
         source=source,
+        mode=rule.surge_mode,
     )
 
 
@@ -111,7 +113,9 @@ async def put_surge(
             404, "PRICING_RULE_NOT_FOUND", "Aucune regle de prix active pour cette ville et cette categorie."
         )
     previous = rule.surge_multiplier
-    await rules.update_surge(rule.id, body.surge_multiplier)
+    previous_mode = rule.surge_mode
+    new_mode = body.mode or previous_mode
+    await rules.update_surge(rule.id, body.surge_multiplier, new_mode)
     await audit.record(
         BackofficeAuditEvent(
             client_id=request.headers["X-Client-ID"],
@@ -128,12 +132,15 @@ async def put_surge(
                 "vehicle_category": rule.vehicle_category.value,
                 "previous": str(previous),
                 "new": str(body.surge_multiplier),
+                "previous_mode": previous_mode,
+                "new_mode": new_mode,
                 "env_override_active": settings.surge_multiplier_override is not None,
             },
         ),
     )
     await session.commit()
     rule.surge_multiplier = body.surge_multiplier
+    rule.surge_mode = new_mode
     log_event(
         "pricing.surge.updated",
         actor_user_id=actor.id,
@@ -142,5 +149,7 @@ async def put_surge(
         vehicle_category=rule.vehicle_category.value,
         previous=str(previous),
         new=str(body.surge_multiplier),
+        previous_mode=previous_mode,
+        new_mode=new_mode,
     )
     return _rule_view(rule)

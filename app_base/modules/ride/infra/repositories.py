@@ -1261,6 +1261,7 @@ class SqlAlchemyPricingRuleRepository:
             surge_multiplier=row.surge_multiplier,
             active_from=row.active_from,
             active_to=row.active_to,
+            surge_mode=row.surge_mode,
         )
 
     async def list_active(self, as_of: datetime | None = None) -> list[PricingRule]:
@@ -1287,15 +1288,17 @@ class SqlAlchemyPricingRuleRepository:
                 surge_multiplier=row.surge_multiplier,
                 active_from=row.active_from,
                 active_to=row.active_to,
+                surge_mode=row.surge_mode,
             )
             for row in latest.values()
         ]
 
-    async def update_surge(self, rule_id: UUID, surge_multiplier: Decimal) -> None:
+    async def update_surge(self, rule_id: UUID, surge_multiplier: Decimal, mode: str | None = None) -> None:
+        values: dict = {"surge_multiplier": surge_multiplier}
+        if mode is not None:
+            values["surge_mode"] = mode
         await self._session.execute(
-            update(orm.PricingRuleModel)
-            .where(orm.PricingRuleModel.id == rule_id)
-            .values(surge_multiplier=surge_multiplier),
+            update(orm.PricingRuleModel).where(orm.PricingRuleModel.id == rule_id).values(**values),
         )
 
     async def create(self, rule: PricingRule) -> PricingRule:
@@ -1310,6 +1313,7 @@ class SqlAlchemyPricingRuleRepository:
                 price_per_min=rule.price_per_min,
                 min_fare=rule.min_fare,
                 surge_multiplier=rule.surge_multiplier,
+                surge_mode=rule.surge_mode,
                 active_from=rule.active_from or datetime.now(UTC),
                 active_to=rule.active_to,
             ),
