@@ -127,6 +127,7 @@ async def test_pricing_uses_diddigo_policy_with_diddimap_distance():
         "currency": "XOF",
         "distance_km": 11.876,
         "duration_seconds": 983,
+        "surge_amount": 0,
         "surge_multiplier": 1.0,
         "surge_cap": 1.6,
         "comfort_multiplier": 1.0,
