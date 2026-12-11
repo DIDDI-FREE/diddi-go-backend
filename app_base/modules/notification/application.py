@@ -118,3 +118,40 @@ class PushNotificationService:
                     "push.ride_offer.failed", level="error", **target,
                     reason="gateway_error", error_type=type(exc).__name__, invalid_token=False,
                 )
+
+    async def send_ride_update(self, *, user_id: UUID, ride_id: UUID, event: str, title: str, body: str) -> None:
+        """Tell a participant of a live ride that it changed (stop added, destination changed; ticket 457).
+
+        Never raises: a push is a courtesy on top of the WebSocket event, it must not fail the request.
+        No money and no address in the text.
+        """
+        try:
+            devices = await self.devices.active_for_user(user_id)
+        except Exception as exc:
+            log_event("push.ride_update.failed", level="error", ride_id=ride_id, reason="devices_error",
+                      error_type=type(exc).__name__)
+            return
+        context = {"user_id": user_id, "ride_id": ride_id, "update": event}
+        if not devices:
+            log_event("push.ride_update.skipped", **context, reason="no_registered_device")
+            return
+        data = {"event": event, "ride_id": str(ride_id)}
+        for device in devices:
+            target = {**context, "device_id": device.id, "platform": device.platform}
+            if device.push_provider != "fcm":
+                log_event("push.ride_update.skipped", **target, reason="unsupported_provider")
+                continue
+            try:
+                await self.gateway.send(token=device.push_token, title=title, body=body, data=data)
+                log_event("push.ride_update.sent", **target)
+            except PushDeliveryError as exc:
+                if exc.code == "PUSH_DISABLED":
+                    log_event("push.ride_update.skipped", **target, reason="push_disabled")
+                    continue
+                log_event("push.ride_update.failed", level="error", **target,
+                          provider_code=exc.code, status_code=exc.status_code, invalid_token=exc.invalid_token)
+                if exc.invalid_token:
+                    await self.devices.disable(user_id=user_id, push_token=device.push_token)
+            except Exception as exc:
+                log_event("push.ride_update.failed", level="error", **target,
+                          reason="gateway_error", error_type=type(exc).__name__)

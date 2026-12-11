@@ -509,11 +509,22 @@ async def stop_waiting(
     return result
 
 
+async def _push_driver_update(
+    push: PushNotificationService, ride_id: UUID, user_ids: list[UUID], event: str, title: str, body: str,
+) -> None:
+    """Push the driver of a live ride (ticket 457). `live_update_target` lists the passenger first, then
+    the driver, so the driver is the second id. The push never fails the request."""
+    if len(user_ids) < 2:
+        return
+    await push.send_ride_update(user_id=user_ids[1], ride_id=ride_id, event=event, title=title, body=body)
+
+
 @router.patch("/{ride_id}/destination")
 async def change_ride_destination(
     ride_id: UUID,
     payload: RideDestinationUpdateRequest,
     service: RideService = Depends(ride_service),
+    push_notifications: PushNotificationService = Depends(push_notification_service),
     current_user: UserModel = Depends(get_current_user),
 ) -> dict:
     """Passenger owner (or admin) changes the destination; the estimated fare is recomputed from the pickup.
@@ -530,6 +541,10 @@ async def change_ride_destination(
     )
     user_ids, route = await service.live_update_target(ride_id)
     await manager.broadcast_destination_changed(ride_id, {"dropoff": result["dropoff"], **route}, user_ids=user_ids)
+    await _push_driver_update(
+        push_notifications, ride_id, user_ids, "ride.destination_changed", "Destination modifiee",
+        "Le passager a modifie la destination.",
+    )
     return result
 
 
@@ -538,6 +553,7 @@ async def add_ride_stop(
     ride_id: UUID,
     payload: RideStopCreateRequest,
     service: RideService = Depends(ride_service),
+    push_notifications: PushNotificationService = Depends(push_notification_service),
     current_user: UserModel = Depends(get_current_user),
 ) -> dict:
     """Passenger owner (or admin) adds a stop; the route and the estimated fare are recomputed (ticket 328)."""
@@ -552,6 +568,10 @@ async def add_ride_stop(
     )
     user_ids, route = await service.live_update_target(ride_id)
     await manager.broadcast_stop_added(ride_id, result, user_ids=user_ids, route=route)
+    await _push_driver_update(
+        push_notifications, ride_id, user_ids, "ride.stop_added", "Arret ajoute",
+        "Le passager a ajoute un arret.",
+    )
     return result
 
 
