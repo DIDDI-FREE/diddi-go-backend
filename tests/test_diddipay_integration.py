@@ -1306,3 +1306,28 @@ async def test_wave_without_phone_nor_email_is_still_refused() -> None:
         await service.prepare_payment(ride.id, "mobile_money", payer_user_id=ride.passenger_user_id,
                                       mobile_money_network="wave")
     assert excinfo.value.status_code == 422
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [PaymentStatus.SUCCEEDED, PaymentStatus.PROCESSING, PaymentStatus.REFUNDED])
+async def test_cash_cannot_be_collected_on_a_ride_paid_online_479(status) -> None:
+    ride = make_completed_ride()
+    repo = FakePaymentRepo()
+    repo.payment = Transaction(
+        id=uuid4(),
+        ride_id=ride.id,
+        amount=ride.final_fare,
+        method=PaymentDomainMethod.MOBILE_MONEY,
+        status=status,
+        payment_intent_id=uuid4(),
+    )
+    service = PaymentService(payment_repo=repo, ride_repo=FakeRideRepo(ride))
+
+    with pytest.raises(ApiError) as caught:
+        await service.confirm_cash(ride.id, Decimal("3100"), collected_by=ride.driver_id)
+
+    assert caught.value.status_code == 409
+    assert repo.payment.method is PaymentDomainMethod.MOBILE_MONEY
+    assert repo.payment.status is status
+    assert repo.ledger == []
+    assert ride.payment_method is RidePaymentMethod.MOBILE_MONEY

@@ -275,6 +275,15 @@ class PaymentService:
 
         now = datetime.now(UTC)
         payment = await self.payment_repo.find_by_ride_id(ride_id)
+        # Ticket 479: an online payment that is not failed or cancelled already settles the ride (or
+        # may still land): cash cannot be collected on top of it. Same rule as the switch to cash.
+        if (payment is not None and payment.method is not PaymentMethod.CASH
+                and payment.status not in {PaymentStatus.FAILED, PaymentStatus.CANCELLED}):
+            raise ApiError(
+                409,
+                ErrorCode.PAYMENT_OPERATION_CONFLICT,
+                "Cette course est deja reglee ou en cours de paiement en ligne : l'encaissement especes est refuse.",
+            )
         if payment is None:
             payment = Transaction(
                 id=Transaction.new_id(),
