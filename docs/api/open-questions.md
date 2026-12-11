@@ -57,8 +57,6 @@ Les champs détaillés sont dans x-contract de openapi.yaml. Une correction du c
 | `GET /v1/auth/me` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
 | `POST /v1/devices/register` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
 | `POST /v1/devices/unregister` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
-| `GET /v1/admin/logs/rides/{ride_id}` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
-| `GET /v1/admin/logs/drivers/{driver_id}` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
 | `GET /v1/me/capabilities` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |
 | `GET /v1/me/scores` | roles, state-before-after, request, errors, side-effects, dependency-failure |
 | `GET /v1/me/emergency-contact` | roles, state-before-after, request, response, errors, side-effects, dependency-failure |

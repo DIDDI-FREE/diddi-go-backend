@@ -3,9 +3,6 @@ services:
     labels:
       diddifree_observability: diddigo
     environment:
-      LOKI_BASE_URL: ${LOKI_BASE_URL:-http://loki:3100}
-      LOKI_DIDDIGO_SERVICE_LABEL: ${LOKI_DIDDIGO_SERVICE_LABEL:-app}
-      LOKI_TIMEOUT_SECONDS: ${LOKI_TIMEOUT_SECONDS:-5}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       SERVICE_VERSION: ${SERVICE_VERSION:-0.1.0}
       DEPLOYMENT_ID: ${DEPLOYMENT_ID:-diddigo-local}

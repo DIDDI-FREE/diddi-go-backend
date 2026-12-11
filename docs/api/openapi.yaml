@@ -349,206 +349,6 @@ paths:
         retry: UNKNOWN — ne pas supposer une idempotence métier.
         side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
         dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
-  /v1/admin/logs/rides/{ride_id}:
-    get:
-      tags:
-      - admin-observability
-      summary: Search Ride Logs
-      operationId: search_ride_logs_v1_admin_logs_rides__ride_id__get
-      security:
-      - OAuth2PasswordBearer: []
-      parameters:
-      - name: ride_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Ride Id
-      - name: from
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-          title: From
-      - name: to
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-          title: To
-      - name: level
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-            pattern: ^(?i:debug|info|warning|error|critical)$
-          - type: 'null'
-          title: Level
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          maximum: 500
-          minimum: 1
-          default: 100
-          title: Limit
-      - name: cursor
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Cursor
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: true
-                title: Response Search Ride Logs V1 Admin Logs Rides  Ride Id  Get
-        '422':
-          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiErrorEnvelope'
-              examples:
-                validation:
-                  summary: Exemple synthétique de validation locale
-                  value:
-                    error:
-                      code: VALIDATION_ERROR
-                      message: La requête est invalide.
-                      details:
-                        violations:
-                        - loc:
-                          - query
-                          - q
-                          msg: Field required
-                          type: missing
-      x-contract:
-        source: app.openapi() ; opération search_ride_logs_v1_admin_logs_rides__ride_id__get
-        purpose: Search Ride Logs
-        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
-        state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
-        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
-        response: UNKNOWN — champs de succès non spécifiés.
-        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
-        retry: Lecture à renouveler ; consommation des contextes de retour à vérifier.
-        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
-        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
-  /v1/admin/logs/drivers/{driver_id}:
-    get:
-      tags:
-      - admin-observability
-      summary: Search Driver Logs
-      operationId: search_driver_logs_v1_admin_logs_drivers__driver_id__get
-      security:
-      - OAuth2PasswordBearer: []
-      parameters:
-      - name: driver_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-          title: Driver Id
-      - name: from
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-          title: From
-      - name: to
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-          title: To
-      - name: level
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-            pattern: ^(?i:debug|info|warning|error|critical)$
-          - type: 'null'
-          title: Level
-      - name: limit
-        in: query
-        required: false
-        schema:
-          type: integer
-          maximum: 500
-          minimum: 1
-          default: 100
-          title: Limit
-      - name: cursor
-        in: query
-        required: false
-        schema:
-          anyOf:
-          - type: string
-          - type: 'null'
-          title: Cursor
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: true
-                title: Response Search Driver Logs V1 Admin Logs Drivers  Driver Id  Get
-        '422':
-          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ApiErrorEnvelope'
-              examples:
-                validation:
-                  summary: Exemple synthétique de validation locale
-                  value:
-                    error:
-                      code: VALIDATION_ERROR
-                      message: La requête est invalide.
-                      details:
-                        violations:
-                        - loc:
-                          - query
-                          - q
-                          msg: Field required
-                          type: missing
-      x-contract:
-        source: app.openapi() ; opération search_driver_logs_v1_admin_logs_drivers__driver_id__get
-        purpose: Search Driver Logs
-        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
-        state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
-        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
-        response: UNKNOWN — champs de succès non spécifiés.
-        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
-        retry: Lecture à renouveler ; consommation des contextes de retour à vérifier.
-        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
-        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
   /v1/me/capabilities:
     get:
       tags:
@@ -11317,7 +11117,7 @@ paths:
                 type: object
                 title: Response Health Health Get
       x-contract:
-        source: app_base/main.py:116
+        source: app_base/main.py:114
         purpose: Health
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -11338,7 +11138,7 @@ paths:
             application/json:
               schema: {}
       x-contract:
-        source: app_base/main.py:121
+        source: app_base/main.py:119
         purpose: Readiness
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.

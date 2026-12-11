@@ -118,7 +118,6 @@ No Redis Stream or pub/sub consumer exists in `app_base/` (no `xadd`, no `xread*
 | Senndo / Yellika SMS | SMS provider port — `app_base/modules/notification/infra/sms.py` | `SMS_PROVIDER` (`disabled` by default), `SENNDO_API_KEY`, `SENNDO_BASE_URL`, `SENNDO_SENDER`, `YELLIKA_API_TOKEN`, `YELLIKA_BASE_URL`, `YELLIKA_SENDER_ID` |
 | Evolution API (WhatsApp) | Emergency alerts — `app_base/modules/ride/application/emergency_notifications.py` | `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `EMERGENCY_SUPPORT_WHATSAPP` |
 | SMTP | Emergency email | `EMERGENCY_SMTP_HOST`, `EMERGENCY_SMTP_PORT`, `EMERGENCY_SMTP_USERNAME`, `EMERGENCY_SMTP_PASSWORD`, `EMERGENCY_EMAIL_FROM`, `EMERGENCY_SUPPORT_EMAIL` |
-| Loki | Admin log search — `app_base/modules/observability/infra/loki.py` | `LOKI_BASE_URL`, `LOKI_DIDDIGO_SERVICE_LABEL` (the value, default `app`), `LOKI_DIDDIGO_SERVICE_LABEL_NAME` (the label name, default `compose_service`; staging Loki uses `service_name` = `diddigo`, ticket 466) (read with `os.getenv`, not in `Settings`) |
 | OTLP collector (DiddiObserve) | Logs and traces export | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_LOGS_ENABLED`, `OTEL_TRACES_SAMPLER_ARG` |
 | Shared Redis (`diddi-general-redis`) | Was the target of the Rewards event stream; no longer written since the facts protocol | `DIDDI_REWARDS_EVENTS_REDIS_URL` (unused); external Docker network `diddi-general-redis` in `docker-compose.portainer.yml` |
 
@@ -145,7 +144,7 @@ No Redis Stream or pub/sub consumer exists in `app_base/` (no `xadd`, no `xread*
 **Correlation headers (standard section 10, ticket 179).**
 - Accepted on every route: `X-Request-ID` matching `[A-Za-z0-9._-]{1,128}` (else replaced by a new UUID), `X-Correlation-ID` only when `X-Request-ID` is absent, W3C `traceparent`. Returned: `X-Request-ID` on every response, error and crash 500 included.
 - Backoffice S2S routes that require `X-Request-ID` (`/internal/v1/drivers/*`, `/internal/v1/admin/partners/*`, `/internal/v1/admin/dispatch/*`) accept the same format (was UUID only; a UUID still works). It is stored in `audit.backoffice_events.request_id` (text since migration `f6a7b8c9d0e1`).
-- Sent on every outgoing `httpx` call (DiddiFreeID profile and capabilities, DiddiPay, DiddiRewards, DiddiFiles, DiddiMap, emergency notifications, Loki, FCM, SMS provider): `X-Request-ID` = the current request id, or the worker run id; `traceparent` when tracing is on. A business id (ride id, event id) is never sent as `X-Request-ID`; it stays in the body or the `Idempotency-Key`. Exception: the DiddiFreeID JWKS key fetch uses `PyJWKClient` (urllib, not httpx) and sends no `X-Request-ID`.
+- Sent on every outgoing `httpx` call (DiddiFreeID profile and capabilities, DiddiPay, DiddiRewards, DiddiFiles, DiddiMap, emergency notifications, FCM, SMS provider): `X-Request-ID` = the current request id, or the worker run id; `traceparent` when tracing is on. A business id (ride id, event id) is never sent as `X-Request-ID`; it stays in the body or the `Idempotency-Key`. Exception: the DiddiFreeID JWKS key fetch uses `PyJWKClient` (urllib, not httpx) and sends no `X-Request-ID`.
 
 ## 4. If you change X, tell Y
 | If you change... | These repos must know | How they are affected |
