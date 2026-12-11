@@ -95,6 +95,33 @@ async def test_payout_uses_dedicated_scopes_and_tokens() -> None:
     assert requested_scopes == ["diddipay:payouts:write", "diddipay:payouts:read"]
 
 
+async def test_payout_fee_quote_asks_diddipay_with_the_read_scope() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/auth/service/token"):
+            assert "payouts%3Aread" in request.content.decode()
+            return httpx.Response(200, json={"access_token": "read-token", "expires_in": 600})
+        assert request.method == "GET" and request.url.path == "/payouts/fee-quote"
+        assert dict(request.url.params) == {"amount": "10000", "currency": "XOF"}
+        assert request.headers["Authorization"] == "Bearer read-token"
+        return httpx.Response(200, json={"amount": 10000, "fee": 100, "net_amount": 9900, "currency": "XOF"})
+
+    quote = await _s2s_client(handler).payout_fee_quote(10000)
+
+    assert (quote["fee"], quote["net_amount"]) == (100, 9900)
+
+
+async def test_payout_fee_quote_raises_the_provider_error_when_the_route_is_missing() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/auth/service/token"):
+            return httpx.Response(200, json={"access_token": "read-token", "expires_in": 600})
+        return httpx.Response(404, json={"error": {"code": "NOT_FOUND"}})
+
+    with pytest.raises(ApiError) as exc:
+        await _s2s_client(handler).payout_fee_quote(10000)
+
+    assert exc.value.status_code == 404
+
+
 async def test_falls_back_to_legacy_service_key_when_no_client_secret() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         assert not request.url.path.endswith("/auth/service/token")

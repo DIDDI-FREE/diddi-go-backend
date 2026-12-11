@@ -22,6 +22,7 @@ from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.payment.application.phone import e164_phone
 from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore, return_fields
+from app_base.modules.payment.application.withdrawal_fees import payout_amount_matches
 from app_base.modules.payment.domain.entities import (
     KEEP,
     DriverLedgerEntry,
@@ -861,7 +862,7 @@ class PaymentService:
             report.missing += 1
             return
         if (
-            int(payout.get("amount") or -1) != xof_int(withdrawal.net_amount)
+            not payout_amount_matches(payout, withdrawal)
             or payout.get("currency") != withdrawal.currency
             or payout.get("business_reference") != withdrawal.business_reference
         ):

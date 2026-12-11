@@ -16,6 +16,13 @@ from app_base.core.observability import log_event
 from app_base.core.settings import settings
 from app_base.modules.payment.application.phone import e164_phone
 from app_base.modules.payment.application.return_contexts import PaymentReturnContextStore, return_fields
+from app_base.modules.payment.application.withdrawal_fees import (
+    FEE_REFUSAL_CODES,
+    fee_refusal,
+    payout_amount_matches,
+    payout_request,
+    withdrawal_fee,
+)
 from app_base.modules.payment.domain.entities import (
     DriverLedgerEntry,
     DriverTopup,
@@ -260,7 +267,6 @@ class DriverWalletService:
     async def quote_withdrawal(self, *, driver_user_id: UUID, amount: Decimal) -> dict:
         driver_id = await self._driver_id_for_user(driver_user_id)
         minimum = Decimal(settings.driver_withdrawal_min_amount_xof)
-        fees = Decimal(settings.driver_withdrawal_fee_xof)
         if amount != amount.to_integral_value() or amount < minimum:
             raise ApiError(
                 422,
@@ -268,6 +274,10 @@ class DriverWalletService:
                 f"Le montant doit être un entier en XOF, supérieur ou égal au minimum de {xof_int(minimum)} XOF.",
                 {"minimum_amount": xof_int(minimum), "currency": "XOF"},
             )
+        fees = await withdrawal_fee(
+            self.diddipay or DiddiPayClient(), amount,
+            by_diddipay=settings.driver_withdrawal_fee_by_diddipay, own_fee=settings.driver_withdrawal_fee_xof,
+        )
         if amount <= fees:
             raise ApiError(422, "INVALID_WITHDRAWAL_AMOUNT", "Le montant doit etre superieur aux frais.")
         wallet = await self.payment_repo.get_or_create_wallet(driver_id)
@@ -376,19 +386,7 @@ class DriverWalletService:
 
         try:
             payout = await (self.diddipay or DiddiPayClient()).create_payout(
-                {
-                    "business_reference": withdrawal.business_reference,
-                    "beneficiary_reference": withdrawal.beneficiary_reference,
-                    "beneficiary_destination": withdrawal.beneficiary_destination,
-                    "amount": xof_int(withdrawal.net_amount),
-                    "currency": withdrawal.currency,
-                    "metadata": {
-                        "driver_id": str(driver_id),
-                        "withdrawal_id": str(withdrawal.id),
-                        "quote_id": str(withdrawal.quote_id),
-                        "fees_xof": xof_int(withdrawal.fees),
-                    },
-                },
+                payout_request(withdrawal, driver_id, by_diddipay=settings.driver_withdrawal_fee_by_diddipay),
                 idempotency_key=withdrawal.idempotency_key or "",
             )
         except ApiError as exc:
@@ -403,6 +401,8 @@ class DriverWalletService:
                     now=datetime.now(UTC),
                 )
                 await self.payment_repo.commit()
+            if exc.code in FEE_REFUSAL_CODES:  # the fee moved after the quote: nothing was paid, the reserve is back
+                raise fee_refusal(exc) from exc
             raise
         withdrawal = await self.apply_withdrawal_provider_payload(withdrawal, payout)
         await self.payment_repo.commit()
@@ -534,7 +534,7 @@ class DriverWalletService:
         return _withdrawal_payload(withdrawal)
 
     async def apply_withdrawal_provider_payload(self, withdrawal: DriverWithdrawal, payout: dict) -> DriverWithdrawal:
-        if int(payout.get("amount") or -1) != xof_int(withdrawal.net_amount):
+        if not payout_amount_matches(payout, withdrawal):
             raise ApiError(409, "WITHDRAWAL_AMOUNT_MISMATCH", "Montant payout DiddiPay incoherent.")
         if payout.get("currency") != withdrawal.currency:
             raise ApiError(409, "WITHDRAWAL_CURRENCY_MISMATCH", "Devise payout DiddiPay incoherente.")
