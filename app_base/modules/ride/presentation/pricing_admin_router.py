@@ -7,6 +7,9 @@ the cap stays a constant in code. Mutations are audited like the dispatch admin 
 
 from __future__ import annotations
 
+from decimal import Decimal
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +27,18 @@ from app_base.modules.ride.domain.entities import PricingRule
 from app_base.modules.ride.domain.surge import SURGE_FLOOR, effective_surge
 from app_base.modules.ride.infra.repositories import SqlAlchemyPricingRuleRepository
 from app_base.modules.ride.presentation.pricing_schemas import SurgeOverview, SurgeRuleView, SurgeUpdateRequest
+
+# Quotes only price the city of `RideService._price_route`. Only this city can get its first rule here.
+_PRICED_CITY = "Abidjan"
+# Fare columns of a rule created by the PUT. The quote ignores them with pricing v2 and uses these same
+# values as its fallback without a rule (`RideService._price_route`), so creating the row changes no price.
+_NEW_RULE_BASE_FARE = Decimal("250")
+_NEW_RULE_PRICE_PER_KM = Decimal("240")
+_HOW_APPLIED = (
+    "A quote uses the HIGHEST of the traffic multiplier, the demand multiplier and the manual rule, "
+    "capped at `cap`. A manual rule can raise the price above traffic, never lower it. "
+    "`env_override`, when set, replaces all of them (1.00 switches surge off)."
+)
 
 router = APIRouter(prefix="/internal/v1/admin/pricing", tags=["internal-pricing-admin"])
 require_pricing_read = require_backoffice_service_token(required_scope=PRICING_READ)
@@ -55,6 +70,7 @@ async def get_surge(
         cap=float(settings.pricing_surge_cap),
         env_override=float(override) if override is not None else None,
         rules=[_rule_view(rule) for rule in await rules.list_active()],
+        how_applied=_HOW_APPLIED,
     )
 
 
@@ -76,6 +92,20 @@ async def put_surge(
             {"cap": str(settings.pricing_surge_cap)},
         )
     rule = await rules.find_active(city=body.city, vehicle_category=body.vehicle_category)
+    if rule is None and body.city == _PRICED_CITY:
+        # Ticket 483: no row yet (fresh staging): create it, the quote reads it at once.
+        rule = await rules.create(
+            PricingRule(
+                id=uuid4(),
+                city=body.city,
+                vehicle_category=body.vehicle_category,
+                base_fare=_NEW_RULE_BASE_FARE,
+                price_per_km=_NEW_RULE_PRICE_PER_KM,
+                price_per_min=Decimal("0"),
+                min_fare=Decimal("0"),
+                surge_multiplier=SURGE_FLOOR,
+            ),
+        )
     if rule is None:
         raise ApiError(
             404, "PRICING_RULE_NOT_FOUND", "Aucune regle de prix active pour cette ville et cette categorie."

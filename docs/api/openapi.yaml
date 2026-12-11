@@ -4483,6 +4483,115 @@ paths:
         retry: UNKNOWN — ne pas supposer une idempotence métier.
         side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
         dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
+  /internal/v1/rides/{ride_id}/cancel:
+    post:
+      tags:
+      - internal-ride-admin
+      summary: Cancel Ride As Operator
+      operationId: cancel_ride_as_operator_internal_v1_rides__ride_id__cancel_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: ride_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Ride Id
+      - name: X-Request-ID
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[A-Za-z0-9._-]{1,128}$
+          title: X-Request-Id
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 160
+          title: Idempotency-Key
+      - name: X-Client-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Client-Id
+      - name: X-Backoffice-Actor
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          description: Identifiant DiddiFreeID canonique de l'operateur Backoffice authentifie.
+          title: X-Backoffice-Actor
+        description: Identifiant DiddiFreeID canonique de l'operateur Backoffice authentifie.
+      - name: X-User-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          description: Alias legacy de X-Backoffice-Actor, conserve pendant la migration Backoffice.
+          deprecated: true
+          title: X-User-Id
+        description: Alias legacy de X-Backoffice-Actor, conserve pendant la migration Backoffice.
+        deprecated: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RideAdminCancelRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Cancel Ride As Operator Internal V1 Rides  Ride Id  Cancel Post
+        '422':
+          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelope'
+              examples:
+                validation:
+                  summary: Exemple synthétique de validation locale
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: La requête est invalide.
+                      details:
+                        violations:
+                        - loc:
+                          - query
+                          - q
+                          msg: Field required
+                          type: missing
+      x-contract:
+        source: app.openapi() ; opération cancel_ride_as_operator_internal_v1_rides__ride_id__cancel_post
+        purpose: Cancel Ride As Operator
+        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
+        state-before-after: UNKNOWN — vérifier la précondition et la transition de cette opération.
+        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
+        response: UNKNOWN — champs de succès non spécifiés.
+        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
+        retry: UNKNOWN — ne pas supposer une idempotence métier.
+        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
+        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
   /internal/v1/admin/dispatch/config:
     get:
       tags:
@@ -11177,7 +11286,7 @@ paths:
                 type: object
                 title: Response Health Health Get
       x-contract:
-        source: app_base/main.py:114
+        source: app_base/main.py:116
         purpose: Health
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -11198,7 +11307,7 @@ paths:
             application/json:
               schema: {}
       x-contract:
-        source: app_base/main.py:119
+        source: app_base/main.py:121
         purpose: Readiness
         roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
         state-before-after: N/A pour une lecture simple ; effets des retours navigateur UNKNOWN.
@@ -14032,6 +14141,18 @@ components:
       required:
       - phone
       title: RegisterRequest
+    RideAdminCancelRequest:
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          minLength: 3
+          title: Reason
+          description: Why the operator cancels (audited).
+      type: object
+      required:
+      - reason
+      title: RideAdminCancelRequest
     RideArrivalResponse:
       properties:
         arrived_at:
@@ -15390,12 +15511,17 @@ components:
             $ref: '#/components/schemas/SurgeRuleView'
           type: array
           title: Rules
+        how_applied:
+          type: string
+          title: How Applied
+          description: How the multiplier of a quote is built, so an operator knows what a rule can do.
       type: object
       required:
       - floor
       - cap
       - env_override
       - rules
+      - how_applied
       title: SurgeOverview
     SurgeRuleView:
       properties:

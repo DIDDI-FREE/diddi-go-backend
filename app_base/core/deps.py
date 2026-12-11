@@ -202,6 +202,14 @@ async def kyc_command_store(redis: Redis = Depends(get_redis)) -> S2SCommandStor
     )
 
 
+async def ride_cancel_command_store(redis: Redis = Depends(get_redis)) -> S2SCommandStore:
+    return S2SCommandStore(
+        redis,
+        namespace="ride-cancel-command",
+        ttl_seconds=settings.kyc_command_idempotency_ttl_seconds,
+    )
+
+
 async def driver_provisioning_command_store(redis: Redis = Depends(get_redis)) -> S2SCommandStore:
     return S2SCommandStore(
         redis,

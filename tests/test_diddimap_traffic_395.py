@@ -62,8 +62,16 @@ def build(calls: Calls, *, traffic: bool = True, traffic_scope: str | None = Non
     return client
 
 
-def ok(traffic_duration=1500, status="ok") -> httpx.Response:
-    return httpx.Response(200, json={**ROUTE, "traffic_duration_s": traffic_duration, "traffic_status": status})
+def ok(traffic_duration=1500, status="ok", free_flow=1000) -> httpx.Response:
+    return httpx.Response(
+        200,
+        json={
+            **ROUTE,
+            "traffic_duration_s": traffic_duration,
+            "traffic_free_flow_duration_s": free_flow,
+            "traffic_status": status,
+        },
+    )
 
 
 async def test_traffic_is_not_asked_while_the_switch_is_off() -> None:
@@ -85,7 +93,7 @@ async def test_the_traffic_time_becomes_the_duration_and_the_scope_and_client_id
     assert calls.scopes == ["diddimap:routing:read"]
     assert calls.routes[0].headers["Authorization"] == "Bearer token-for-diddimap:routing:read"
     assert calls.routes[0].headers["X-Client-ID"] == "diddigo-staging"
-    assert (result.duration_seconds, result.normal_duration_seconds, result.traffic_status) == (1500, 600, "ok")
+    assert (result.duration_seconds, result.normal_duration_seconds, result.traffic_status) == (1500, 1000, "ok")
     assert result.distance_km == 10.0
 
 
@@ -95,6 +103,8 @@ async def test_the_traffic_time_becomes_the_duration_and_the_scope_and_client_id
         ok(None, "unavailable"),
         ok(1500, "unavailable"),
         ok(None, "ok"),  # says ok but gives no time: not trusted
+        ok(1500, "ok", free_flow=None),  # no Google free-flow time: no fallback on OSRM (ticket 485)
+        ok(1500, "ok", free_flow=0),
         httpx.Response(200, json=ROUTE),  # an old DiddiMap without the fields
     ],
 )

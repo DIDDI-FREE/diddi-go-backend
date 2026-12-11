@@ -68,6 +68,12 @@ def test_loki_query_uses_exact_json_field_filters() -> None:
     assert query == '{compose_service="app"} | json | ride_id="ride-1" | level="ERROR"'
 
 
+def test_the_label_name_is_configurable_466() -> None:
+    query = _build_query("diddigo", "ride_id", "ride-1", None, "service_name")
+
+    assert query == '{service_name="diddigo"} | json | ride_id="ride-1"'
+
+
 def test_loki_result_is_normalized_and_sorted_newest_first() -> None:
     payload = {
         "status": "success",

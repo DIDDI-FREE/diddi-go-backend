@@ -222,6 +222,10 @@ class PricingRuleRepository(Protocol):
         at time `as_of` (defaults to now). None if no rule has been seeded yet."""
         ...
 
+    async def create(self, rule: PricingRule) -> PricingRule:
+        """Store a new rule (ticket 483)."""
+        ...
+
     async def list_active(self, as_of: datetime | None = None) -> list[PricingRule]:
         """The rule in force for every city / category (ticket 393)."""
         ...

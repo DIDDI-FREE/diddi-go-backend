@@ -15,6 +15,9 @@ class LokiOperationalLogRepository(OperationalLogRepository):
     def __init__(self) -> None:
         self._base_url = os.getenv("LOKI_BASE_URL", "http://loki:3100").rstrip("/")
         self._service_label = os.getenv("LOKI_DIDDIGO_SERVICE_LABEL", "app")
+        # Ticket 466: the label NAME differs between stacks (`compose_service` by default; staging
+        # Loki labels DiddiGo logs `service_name="diddigo"`).
+        self._service_label_name = os.getenv("LOKI_DIDDIGO_SERVICE_LABEL_NAME", "compose_service")
         self._timeout_seconds = float(os.getenv("LOKI_TIMEOUT_SECONDS", "5"))
 
     async def search(
@@ -29,7 +32,7 @@ class LokiOperationalLogRepository(OperationalLogRepository):
         cursor: str | None,
     ) -> dict:
         end_ns = _cursor_or_timestamp(cursor, end)
-        query = _build_query(self._service_label, field, value, level)
+        query = _build_query(self._service_label, field, value, level, self._service_label_name)
         params = {
             "query": query,
             "start": str(_to_ns(start)),
@@ -64,8 +67,10 @@ class LokiOperationalLogRepository(OperationalLogRepository):
         }
 
 
-def _build_query(service_label: str, field: str, value: str, level: str | None) -> str:
-    selector = f'{{compose_service={json.dumps(service_label)}}}'
+def _build_query(
+    service_label: str, field: str, value: str, level: str | None, label_name: str = "compose_service",
+) -> str:
+    selector = f'{{{label_name}={json.dumps(service_label)}}}'
     filters = ["| json", f"| {field}={json.dumps(value)}"]
     if level:
         filters.append(f"| level={json.dumps(level)}")

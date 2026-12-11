@@ -1537,10 +1537,15 @@ class RideService:
             notification_results=notification_results,
         )
         await self.ride_repo.save_emergency_event(event)
+        # Ticket 481: say plainly whether the support was reached by at least one automatic channel.
+        support_notified = any(
+            item.get("target") == "support" and item.get("status") == "sent" for item in notification_results
+        )
         return {
             "ride_id": str(ride.id),
             "status": "open",
             "requested_at": iso_utc(ride.emergency_requested_at),
+            "support_notified": support_notified,
             "notifications": notification_results,
             "event_id": str(event.id),
             "sequence": event.sequence,

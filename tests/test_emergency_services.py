@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
 
 from app_base.core.errors import ApiError
 from app_base.modules.ride.application.emergency_contact_service import EmergencyContactService
+from app_base.modules.ride.application.emergency_notifications import (
+    EmergencyNotificationService,
+    EmergencyRecipient,
+)
 from app_base.modules.ride.application.services import RideService
 from app_base.modules.ride.domain.entities import EmergencyContact, Ride, RideEmergencyEvent
 from app_base.shared_kernel.types import GeoPoint
@@ -113,6 +118,34 @@ async def test_emergency_contact_upsert_and_delete() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("bad_phone", ["pas-un-numero", "0700000000", "+12", "+22507000000001234"])
+async def test_emergency_contact_refuses_an_invalid_phone_478(bad_phone: str) -> None:
+    repo = FakeEmergencyContactRepo()
+    service = EmergencyContactService(contacts=repo)
+
+    with pytest.raises(ApiError) as exc:
+        await service.upsert_for_user(
+            user_id=USER_ID, contact_name="x", phone=bad_phone, email=None, relationship=None,
+        )
+
+    assert exc.value.status_code == 422
+    assert exc.value.code == "INVALID_PHONE_FORMAT"
+    assert repo.contact is None
+
+
+@pytest.mark.asyncio
+async def test_emergency_contact_phone_with_spaces_is_normalised_478() -> None:
+    repo = FakeEmergencyContactRepo()
+    service = EmergencyContactService(contacts=repo)
+
+    saved = await service.upsert_for_user(
+        user_id=USER_ID, contact_name="x", phone="+225 07 00 00 00 00", email=None, relationship=None,
+    )
+
+    assert saved["phone"] == "+2250700000000"
+
+
+@pytest.mark.asyncio
 async def test_ride_emergency_notifies_with_stored_contact() -> None:
     contact = EmergencyContact(
         id=uuid4(),
@@ -147,6 +180,74 @@ async def test_ride_emergency_notifies_with_stored_contact() -> None:
     assert result["status"] == "open"
     assert result["notifications"][0]["target"] == "support"
     assert notifier.contact == contact
+
+
+class _SupportDown(FakeNotifier):
+    async def notify(self, **kwargs) -> list[dict]:
+        await super().notify(**kwargs)
+        return [
+            {"target": "support", "channel": "email", "status": "skipped", "reason": "smtp_not_configured"},
+            {"target": "support", "channel": "sms", "status": "failed", "reason": "delivery_failed"},
+            {"target": "emergency_contact", "channel": "sms", "status": "sent", "reason": None},
+        ]
+
+
+class _SupportUp(FakeNotifier):
+    async def notify(self, **kwargs) -> list[dict]:
+        await super().notify(**kwargs)
+        return [{"target": "support", "channel": "sms", "status": "sent", "reason": None}]
+
+
+def _sos_service(notifier: FakeNotifier) -> RideService:
+    ride = Ride(
+        id=RIDE_ID,
+        passenger_user_id=USER_ID,
+        pickup_location=GeoPoint(lat=5.35, lng=-4.0),
+        dropoff_location=GeoPoint(lat=5.36, lng=-3.99),
+        requested_at=datetime.now(UTC),
+    )
+    return RideService(
+        ride_repo=FakeRideRepo(ride),
+        routing=FakeRouting(),
+        pricing_rules=FakePricingRules(),
+        emergency_contact_repo=FakeEmergencyContactRepo(),
+        emergency_notifications=notifier,
+    )
+
+
+@pytest.mark.asyncio
+async def test_sos_says_the_support_was_not_reached_when_no_support_channel_delivered_481() -> None:
+    result = await _sos_service(_SupportDown()).request_emergency(
+        RIDE_ID, actor_user_id=USER_ID, actor_role="user", note=None,
+    )
+
+    assert result["support_notified"] is False  # the contact's SMS went out, the support got nothing
+    assert result["status"] == "open"
+
+
+@pytest.mark.asyncio
+async def test_sos_says_the_support_was_reached_when_a_support_channel_delivered_481() -> None:
+    result = await _sos_service(_SupportUp()).request_emergency(
+        RIDE_ID, actor_user_id=USER_ID, actor_role="user", note=None,
+    )
+
+    assert result["support_notified"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_failed_provider_call_does_not_show_its_error_to_the_caller_481(monkeypatch) -> None:
+    class Boom:
+        async def send(self, **_kwargs):
+            raise RuntimeError("Server error for url 'http://169.58.70.37:8080/message/sendText/DIDDI2'")
+
+    ride = SimpleNamespace(id="ride-1")
+    recipient = EmergencyRecipient("support", "sms", "+2250700000000")
+
+    result = await EmergencyNotificationService(sms_provider=Boom())._send_sms(ride, recipient, {"ride_id": "x"})
+
+    assert result["status"] == "failed"
+    assert result["reason"] == "delivery_failed"
+    assert "169.58" not in str(result)
 
 
 @pytest.mark.asyncio

@@ -1298,6 +1298,25 @@ class SqlAlchemyPricingRuleRepository:
             .values(surge_multiplier=surge_multiplier),
         )
 
+    async def create(self, rule: PricingRule) -> PricingRule:
+        """Insert a rule (ticket 483: the admin PUT creates the first one for a city / category)."""
+        self._session.add(
+            orm.PricingRuleModel(
+                id=rule.id,
+                city=rule.city,
+                vehicle_category=rule.vehicle_category.value,
+                base_fare=rule.base_fare,
+                price_per_km=rule.price_per_km,
+                price_per_min=rule.price_per_min,
+                min_fare=rule.min_fare,
+                surge_multiplier=rule.surge_multiplier,
+                active_from=rule.active_from or datetime.now(UTC),
+                active_to=rule.active_to,
+            ),
+        )
+        await self._session.flush()
+        return rule
+
 
 class SqlAlchemyEmergencyContactRepository:
     def __init__(self, session: AsyncSession) -> None:

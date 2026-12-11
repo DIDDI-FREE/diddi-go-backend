@@ -25,6 +25,9 @@ class SurgeOverview(BaseModel):
     cap: float
     env_override: float | None = Field(description="SURGE_MULTIPLIER_OVERRIDE; when set it wins over every rule.")
     rules: list[SurgeRuleView]
+    how_applied: str = Field(
+        description="How the multiplier of a quote is built, so an operator knows what a rule can do.",
+    )
 
 
 class SurgeUpdateRequest(BaseModel):
