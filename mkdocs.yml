@@ -42,6 +42,7 @@ theme:
 
 nav:
   - Accueil: README.md
+  - État du MVP: MVP-STATUS.md
   - Produit:
       - MVP figé: product/DIDDIGO-MVP-FIGE.md
       - Plan historique de gains (3 novembre): product/DIDDIGO_DRIVER_EARNINGS_PLAN_2026-11-03.md
@@ -111,6 +112,7 @@ nav:
       - 23 octobre 2026: changelog/2026-10-23.md
       - 28 octobre 2026: changelog/2026-10-28.md
       - 3 novembre 2026: changelog/2026-11-03.md
+      - 8 au 12 décembre 2026: changelog/2026-12-11.md
 
 exclude_docs: |
   archive/

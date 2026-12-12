@@ -95,3 +95,18 @@ ne dépasse pas 366 jours. La réponse distingue volontairement :
 
 Le frontend affiche les `buckets` tels que fournis. Il ne reconstitue jamais
 ces totaux depuis les pages de `ledger`.
+
+## Espèces après un paiement en ligne (tickets 470 et 479)
+
+- Paiement Mobile Money échoué ou annulé, puis payé en espèces : la course est enregistrée comme payée
+  en espèces, et la commission est débitée du wallet du chauffeur comme pour une course cash.
+- « Cash reçu » (`POST /v1/payments/{ride_id}/confirm-cash`) est refusé (409 `PAYMENT_OPERATION_CONFLICT`)
+  quand le paiement en ligne de la course n'est ni échoué ni annulé (réussi, en cours, remboursé...). Le
+  passager doit d'abord choisir « Payer en espèces », ce qui demande que la tentative en ligne ait échoué.
+
+## Frais de retrait (ticket 426)
+
+Avec `DRIVER_WITHDRAWAL_FEE_BY_DIDDIPAY=true` (éteint par défaut), le devis de retrait demande les frais
+à DiddiPay et affiche `fees` et `net_amount`. Sans réponse fiable de DiddiPay : 502
+`WITHDRAWAL_FEE_UNAVAILABLE`. Si les frais ont changé avant la confirmation : 409 `PAYOUT_FEE_CHANGED`
+avec `{expected_fee, fee}`, rien n'est prélevé, demander un nouveau devis.
