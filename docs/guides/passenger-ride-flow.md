@@ -250,3 +250,19 @@ commande. Aucun endpoint de modification de destination n'est actuellement expos
 
 C3 est indépendant de ces décisions et peut être livré en premier. C13 exige
 un changement explicite de la règle de devis figé avant développement.
+
+## Prix affiché et surge (ticket 474)
+
+Le devis donne les lignes du prix avant surge (`base_fare`, `distance_fare`, `duration_fare`) et
+`surge_amount`, la part due au surge, à afficher comme une ligne à part quand elle est supérieure à 0.
+`estimated_fare` est le total. `surge_multiplier` et `surge_source` (`traffic`, `rule`, `env_override`,
+`none`) disent d'où vient le surge.
+
+## Annulation (ticket 509)
+
+Quand le chauffeur annule ou déclare le passager absent, le passager reçoit un push FCM
+(`data.event = "ride.cancelled"`). Relire la course à la réception.
+
+## Appeler le chauffeur
+
+Passer par DiddiComms (décision du 11/12/2026) : DiddiComms donne le numéro, récupéré chez DiddiFreeID.

@@ -94,3 +94,18 @@ POST /v1/rides/{ride_id}/supplements
 
 Pour `other`, le payload contient `amount` et `custom_label`. Le champ
 historique `reason` reste accepte temporairement comme alias de `type`.
+
+## Annulation et passager absent (ticket 509)
+
+Quand le passager annule, le chauffeur reçoit un push FCM (`data.event = "ride.cancelled"`,
+`data.ride_id`, titre « Course annulée »), même avec l'application en arrière-plan. Quand le chauffeur
+annule ou déclare le passager absent, c'est le passager qui est prévenu. L'événement WebSocket
+`ride.status_changed` ne part qu'aux connexions abonnées à la course : à la réception du push, relire
+`GET /v1/rides/{id}`.
+
+## Le passager dans le détail de course (ticket 510)
+
+Pendant la course (`matched` à `waiting`), `passenger.full_name` est rempli pour le chauffeur. Après la
+course, il est vide. **Appeler le passager passe par DiddiComms** (décision du 11/12/2026) : DiddiComms
+récupère le numéro chez DiddiFreeID. Ne pas utiliser `passenger.phone` du détail de course : il sera
+retiré (ticket 556).

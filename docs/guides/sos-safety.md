@@ -20,3 +20,23 @@ de declarer le parcours SOS multicanal operationnel.
 
 Chaque livraison retourne `sent`, `failed` ou `skipped` avec son motif. Un
 canal non configure ne doit jamais etre presente comme livre.
+
+## Réponse du SOS (ticket 481, décembre 2026)
+
+`POST /v1/rides/{ride_id}/emergency` répond 200 dès que l'alerte est enregistrée, et indique :
+
+- `support_notified` : `true` seulement si au moins un canal du support a envoyé l'alerte (`sent`).
+  À `false`, l'application doit dire au passager que le support n'a pas pu être prévenu
+  automatiquement (le SMS au contact d'urgence peut être parti quand même).
+- un canal en échec a `reason: "delivery_failed"` : l'erreur du fournisseur (adresse interne, URL)
+  reste dans les logs (`ride.emergency.notification.failed`), jamais dans la réponse.
+- aucun canal du support n'a livré : log d'erreur `ride.emergency.support_unreachable`, à surveiller.
+
+Sur staging au 11/12/2026 : e-mail non configuré (`EMERGENCY_SMTP_HOST` vide), WhatsApp en erreur 500,
+SMS du support en erreur 400 (numéro `EMERGENCY_SUPPORT_SMS` probablement mal formé). Seul le SMS au
+contact d'urgence part. À régler avant des utilisateurs réels.
+
+## Contact d'urgence (ticket 478)
+
+`PUT /v1/me/emergency-contact` refuse un téléphone qui n'est pas au format international
+(`+` puis 8 à 15 chiffres) : 422 `INVALID_PHONE_FORMAT`. Les espaces sont retirés.

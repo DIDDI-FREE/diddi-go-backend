@@ -63,3 +63,13 @@ par défaut.
 2. Vérifier les URL et audiences des intégrations DiddiFreeID, DiddiMap, DiddiPay et DiddiFiles.
 3. Vérifier que les secrets requis ne sont ni vides ni exposés dans les logs.
 4. Vérifier `GET /ready` après déploiement.
+
+## Changements de décembre 2026
+
+| Variable | Défaut | Rôle |
+|---|---:|---|
+| `DRIVER_WITHDRAWAL_FEE_BY_DIDDIPAY` | `false` | `true` : les frais de retrait viennent de DiddiPay (`fee-quote`), `DRIVER_WITHDRAWAL_FEE_XOF` est ignoré (ticket 426). À allumer quand DiddiPay a réglé les frais du client DiddiGo. |
+| `DIDDIMAP_SERVICE_CLIENT_ID`, `DIDDIMAP_SERVICE_CLIENT_SECRET` | vides | Jeton de service DiddiFreeID pour le trafic DiddiMap (scope `diddimap:routing:read`). Le jeton fixe `DIDDIMAP_SERVICE_TOKEN` est jugé invalide par DiddiMap pour le trafic (vu le 11/12 : `service_token_invalid`) : à remplacer avant que DiddiMap passe en mode strict (ticket 387). |
+| `EMERGENCY_SUPPORT_SMS` | vide | Numéro du support pour le SOS, format international `+225...` (sur staging : erreur 400 du fournisseur). |
+| `EMERGENCY_SMTP_HOST` et `EMERGENCY_SMTP_*` | vides | E-mail du support pour le SOS : sans hôte, l'e-mail est ignoré (`smtp_not_configured`). |
+| `LOKI_*` | — | Supprimées (ticket 547) : la recherche de logs se fait dans Grafana. |
