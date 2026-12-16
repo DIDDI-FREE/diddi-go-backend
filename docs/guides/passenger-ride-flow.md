@@ -266,3 +266,10 @@ Quand le chauffeur annule ou déclare le passager absent, le passager reçoit un
 ## Appeler le chauffeur
 
 Passer par DiddiComms (décision du 11/12/2026) : DiddiComms donne le numéro, récupéré chez DiddiFreeID.
+
+## Position du chauffeur sans WebSocket
+
+Pendant la course (`matched` à `waiting`), `GET /v1/rides/{id}` donne `driver_location`
+`{lat, lng, at}` : la dernière position envoyée par l'application chauffeur, si elle a moins de
+30 secondes, sinon `null`. Le canal principal reste l'événement WebSocket `ride.driver_location` ;
+cette route sert de secours quand le WebSocket est coupé (relire toutes les quelques secondes).

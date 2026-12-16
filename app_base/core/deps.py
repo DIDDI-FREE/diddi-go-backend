@@ -182,6 +182,12 @@ def get_diddirewards(request: Request) -> DiddiRewardsClient:
     return client
 
 
+def optional_driver_locations(request: Request) -> RedisDriverLocationService | None:
+    """The Redis driver positions when the app has them (lifespan), else None: the ride detail then has no
+    driver position, it never fails."""
+    return getattr(request.app.state, "driver_locations", None)
+
+
 def get_driver_locations(request: Request) -> RedisDriverLocationService:
     """FastAPI dependency — Redis GEO driver location service from app.state."""
     service: RedisDriverLocationService | None = getattr(
@@ -371,6 +377,7 @@ async def ride_service(
     config_store: SqlAlchemyDispatchConfigStore = Depends(dispatch_config_store),
     payment_repo_dep: SqlAlchemyPaymentRepository = Depends(payment_repo),
     diddirewards: DiddiRewardsClient = Depends(get_diddirewards),
+    driver_locations: RedisDriverLocationService | None = Depends(optional_driver_locations),
 ) -> RideService:
     return RideService(
         ride_repo=ride_repo_dep,
@@ -381,6 +388,7 @@ async def ride_service(
         driver_repo=driver_repo_dep,
         vehicle_repo=vehicle_repo_dep,
         user_repo=user_repo_dep,
+        driver_locations=driver_locations,
         emergency_contact_repo=emergency_contact_repo_dep,
         emergency_notifications=EmergencyNotificationService(sms_provider=sms),
         diddifiles=diddifiles,
