@@ -32,6 +32,10 @@ canal non configure ne doit jamais etre presente comme livre.
   reste dans les logs (`ride.emergency.notification.failed`), jamais dans la réponse.
 - aucun canal du support n'a livré : log d'erreur `ride.emergency.support_unreachable`, à surveiller.
 
+La même valeur se relit dans le détail de la course (`GET /v1/rides/{ride_id}`, objet `emergency`,
+ticket 641) : `emergency.support_notified` vient du dernier SOS de la course, et vaut `false` si la
+course n'a jamais eu de SOS. L'application n'a donc pas besoin de garder la réponse du `POST`.
+
 Sur staging au 11/12/2026 : e-mail non configuré (`EMERGENCY_SMTP_HOST` vide), WhatsApp en erreur 500,
 SMS du support en erreur 400 (numéro `EMERGENCY_SUPPORT_SMS` probablement mal formé). Seul le SMS au
 contact d'urgence part. À régler avant des utilisateurs réels.

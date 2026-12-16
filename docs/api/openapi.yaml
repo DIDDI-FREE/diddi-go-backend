@@ -14374,6 +14374,12 @@ components:
             format: date-time
           - type: 'null'
           title: Requested At
+        support_notified:
+          type: boolean
+          title: Support Notified
+          description: The last SOS of the ride reached the support by at least one automatic channel. False when
+            the ride never had an SOS.
+          default: false
       type: object
       title: RideEmergencyResponse
     RideHistoryItemResponse:

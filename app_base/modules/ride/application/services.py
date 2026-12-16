@@ -507,7 +507,16 @@ class RideService:
         payload["stops"] = [_stop_payload(stop) for stop in await self.ride_repo.list_stops(ride.id)]
         payload["passenger"] = await self._passenger_payload(ride, viewer_role=viewer_role)
         payload["driver_location"] = await self._driver_location_payload(ride, viewer_role=viewer_role)
+        payload["emergency"]["support_notified"] = await self._support_notified(ride)
         return payload
+
+    async def _support_notified(self, ride: Ride) -> bool:
+        """Whether the last SOS of the ride reached the support (same value as the SOS answer), so the apps
+        still know it when they read the ride again. False when the ride never had an SOS."""
+        if ride.emergency_requested_at is None:
+            return False
+        latest = await self.ride_repo.latest_emergency_event(ride.id)
+        return latest is not None and _support_was_notified(latest.notification_results or [])
 
     async def _driver_location_payload(self, ride: Ride, *, viewer_role: str) -> dict | None:
         """Where the driver is now, for the passenger (and an admin) while the ride is live: a fallback for the
@@ -1584,9 +1593,7 @@ class RideService:
         )
         await self.ride_repo.save_emergency_event(event)
         # Ticket 481: say plainly whether the support was reached by at least one automatic channel.
-        support_notified = any(
-            item.get("target") == "support" and item.get("status") == "sent" for item in notification_results
-        )
+        support_notified = _support_was_notified(notification_results)
         return {
             "ride_id": str(ride.id),
             "status": "open",
@@ -1792,6 +1799,11 @@ def _shown_duration_seconds(ride: Ride) -> int | None:
 _LIVE_RIDE_STATUSES = frozenset({
     RideStatus.MATCHED, RideStatus.DRIVER_EN_ROUTE, RideStatus.ARRIVED, RideStatus.IN_PROGRESS, RideStatus.WAITING,
 })
+
+
+def _support_was_notified(notification_results: list[dict]) -> bool:
+    """Ticket 481: the support was reached by at least one automatic channel."""
+    return any(item.get("target") == "support" and item.get("status") == "sent" for item in notification_results)
 
 
 def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -> dict:

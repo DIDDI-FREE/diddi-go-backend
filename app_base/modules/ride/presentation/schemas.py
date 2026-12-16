@@ -359,6 +359,11 @@ class RideStartAuthorizationResponse(BaseModel):
 class RideEmergencyResponse(BaseModel):
     status: str | None = None
     requested_at: datetime | None = None
+    support_notified: bool = Field(
+        default=False,
+        description="The last SOS of the ride reached the support by at least one automatic channel. "
+        "False when the ride never had an SOS.",
+    )
 
 
 class RideDriverLocationResponse(BaseModel):
