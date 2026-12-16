@@ -14153,6 +14153,12 @@ components:
           anyOf:
           - $ref: '#/components/schemas/RideDriverResponse'
           - type: 'null'
+        driver_location:
+          anyOf:
+          - $ref: '#/components/schemas/RideDriverLocationResponse'
+          - type: 'null'
+          description: Driver's recent position, for the passenger and an admin while the ride is live (fallback
+            when the WebSocket is down). Null when unknown or older than the presence window.
         pickup:
           $ref: '#/components/schemas/RidePointResponse'
         dropoff:
@@ -14260,6 +14266,25 @@ components:
       - emergency
       title: RideDetailResponse
       description: Canonical read model returned by ride detail and active-ride recovery.
+    RideDriverLocationResponse:
+      properties:
+        lat:
+          type: number
+          title: Lat
+        lng:
+          type: number
+          title: Lng
+        at:
+          type: string
+          format: date-time
+          title: At
+          description: When the driver app sent this position.
+      type: object
+      required:
+      - lat
+      - lng
+      - at
+      title: RideDriverLocationResponse
     RideDriverResponse:
       properties:
         id:

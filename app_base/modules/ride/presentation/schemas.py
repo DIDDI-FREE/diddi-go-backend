@@ -361,6 +361,12 @@ class RideEmergencyResponse(BaseModel):
     requested_at: datetime | None = None
 
 
+class RideDriverLocationResponse(BaseModel):
+    lat: float
+    lng: float
+    at: datetime = Field(description="When the driver app sent this position.")
+
+
 class RideDetailResponse(BaseModel):
     """Canonical read model returned by ride detail and active-ride recovery."""
 
@@ -369,6 +375,11 @@ class RideDetailResponse(BaseModel):
     completion_reason: str | None = None
     passenger: RidePassengerResponse
     driver: RideDriverResponse | None = None
+    driver_location: RideDriverLocationResponse | None = Field(
+        default=None,
+        description="Driver's recent position, for the passenger and an admin while the ride is live "
+        "(fallback when the WebSocket is down). Null when unknown or older than the presence window.",
+    )
     pickup: RidePointResponse
     dropoff: RidePointResponse
     stops: list[RideStopResponse] = Field(default_factory=list)

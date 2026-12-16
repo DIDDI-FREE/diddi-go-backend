@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -36,6 +37,9 @@ POSITIONS_KEY = "drivers:positions"
 SEEN_KEY_PREFIX = "drivers:seen:"
 AVAILABLE_KEY_PREFIX = "drivers:available:"
 SPEED_KEY_PREFIX = "drivers:speed:"
+# When the last position was received; lives as long as the presence marker, so a position older than
+# the presence window is never shown as live (ride detail, ticket "driver location in the ride detail").
+LAST_AT_KEY_PREFIX = "drivers:last_at:"
 
 # A driver who hasn't pushed a position in this long is treated as gone.
 # The API contract asks the driver app to push every 3–5s, so 30s tolerates
@@ -71,6 +75,7 @@ class RedisDriverLocationService:
         # GEOADD takes longitude first.
         pipe.geoadd(POSITIONS_KEY, (location.lng, location.lat, member))
         pipe.set(f"{SEEN_KEY_PREFIX}{member}", "1", ex=self.presence_ttl_seconds)
+        pipe.set(f"{LAST_AT_KEY_PREFIX}{member}", datetime.now(UTC).isoformat(), ex=self.presence_ttl_seconds)
         if speed_kmh is not None:
             pipe.set(f"{SPEED_KEY_PREFIX}{member}", str(max(0.0, speed_kmh)), ex=self.telemetry_ttl_seconds)
         await pipe.execute()
@@ -213,6 +218,21 @@ class RedisDriverLocationService:
             [str(driver_id) for driver_id in nearby],
         )
         return nearby
+
+    async def live_position(self, driver_id: UUID) -> tuple[GeoPoint, datetime] | None:
+        """The driver's position and when it was received, only if it is recent (within the presence window).
+        None when the driver has not pushed a position lately: an old position is never shown as live."""
+        raw_at = await self.redis.get(f"{LAST_AT_KEY_PREFIX}{driver_id}")
+        if raw_at is None:
+            return None
+        position = await self.get_position(driver_id)
+        if position is None:
+            return None
+        try:
+            received_at = datetime.fromisoformat(raw_at if isinstance(raw_at, str) else raw_at.decode())
+        except ValueError:
+            return None
+        return position, received_at
 
     async def get_position(self, driver_id: UUID) -> GeoPoint | None:
         """Current position of one driver, or None if unknown."""

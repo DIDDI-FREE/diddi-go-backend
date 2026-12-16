@@ -12,6 +12,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 from app_base.core.errors import ApiError
@@ -110,6 +111,8 @@ class RideService:
     driver_repo: DriverProfileRepository | None = None
     vehicle_repo: VehicleRepository | None = None
     user_repo: UserRepository | None = None
+    # Live driver positions (Redis), for the ride detail of the passenger; anything with `live_position(user_id)`.
+    driver_locations: Any | None = None
     emergency_contact_repo: EmergencyContactRepository | None = None
     emergency_notifications: EmergencyNotificationService | None = None
     diddifiles: DiddiFilesClient | None = None
@@ -503,7 +506,31 @@ class RideService:
             )
         payload["stops"] = [_stop_payload(stop) for stop in await self.ride_repo.list_stops(ride.id)]
         payload["passenger"] = await self._passenger_payload(ride, viewer_role=viewer_role)
+        payload["driver_location"] = await self._driver_location_payload(ride, viewer_role=viewer_role)
         return payload
+
+    async def _driver_location_payload(self, ride: Ride, *, viewer_role: str) -> dict | None:
+        """Where the driver is now, for the passenger (and an admin) while the ride is live: a fallback for the
+        map when the WebSocket is down. Only a recent position (pushed within the presence window), else None.
+        Never fails the ride detail."""
+        if (
+            viewer_role not in {"admin", "passenger"}
+            or ride.status not in _LIVE_RIDE_STATUSES
+            or ride.driver_id is None
+            or self.driver_locations is None
+        ):
+            return None
+        try:
+            driver_user_id = await self.ride_repo.driver_user_id(ride.driver_id)
+            live = await self.driver_locations.live_position(driver_user_id) if driver_user_id else None
+        except Exception as exc:  # Redis down must not break the ride detail
+            log_event("ride.detail.driver_location_failed", level="warning", ride_id=ride.id,
+                      error_type=type(exc).__name__)
+            return None
+        if live is None:
+            return None
+        position, received_at = live
+        return {"lat": position.lat, "lng": position.lng, "at": iso_utc(received_at)}
 
     async def _passenger_payload(self, ride: Ride, *, viewer_role: str) -> dict:
         """The passenger's name and phone (ticket 510). The passenger and an admin always see them; the
