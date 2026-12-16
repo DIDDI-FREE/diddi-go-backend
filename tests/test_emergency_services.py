@@ -310,3 +310,23 @@ async def test_ride_emergency_repeats_are_rate_limited() -> None:
 
     assert exc_info.value.status_code == 429
     assert exc_info.value.code == "EMERGENCY_RATE_LIMITED"
+
+
+# Ride detail keeps `emergency.support_notified` after the SOS answer (asked by the apps, 2026-12-16).
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("notifier", "expected"), [(_SupportUp(), True), (_SupportDown(), False)])
+async def test_the_ride_detail_keeps_whether_the_support_was_reached(notifier, expected) -> None:
+    service = _sos_service(notifier)
+    await service.request_emergency(RIDE_ID, actor_user_id=USER_ID, actor_role="user", note=None)
+    ride = await service.ride_repo.find_by_id(RIDE_ID)
+
+    assert await service._support_notified(ride) is expected
+
+
+@pytest.mark.asyncio
+async def test_a_ride_without_sos_says_the_support_was_not_notified() -> None:
+    service = _sos_service(_SupportUp())
+    ride = await service.ride_repo.find_by_id(RIDE_ID)
+
+    assert ride.emergency_requested_at is None
+    assert await service._support_notified(ride) is False
