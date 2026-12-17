@@ -442,7 +442,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 ## Inventaire HTTP
 
 <!-- generated:http-inventory:start -->
-154 chemins ; 169 opérations HTTP.
+156 chemins ; 171 opérations HTTP.
 
 | Méthode | Chemin | Opération | Réponses documentées |
 |---|---|---|---|
@@ -597,6 +597,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 | POST | `/v1/rides/{ride_id}/cancel` | Cancel Ride | 200, 422 |
 | POST | `/v1/rides/{ride_id}/decline` | Decline Ride | 200, 422 |
 | PATCH | `/v1/rides/{ride_id}/destination` | Change Ride Destination | 200, 422 |
+| POST | `/v1/rides/{ride_id}/destination/quote` | Preview Destination Price | 200, 422 |
 | POST | `/v1/rides/{ride_id}/early-stop/confirm` | Confirm Early Stop | 200, 403, 404, 409, 422, 503 |
 | POST | `/v1/rides/{ride_id}/early-stop/request` | Request Early Stop | 200, 403, 404, 409, 422, 503 |
 | POST | `/v1/rides/{ride_id}/emergency` | Request Emergency | 200, 422 |
@@ -608,6 +609,7 @@ Ces enums sont observés dans le code ; les matrices complètes de transitions, 
 | POST | `/v1/rides/{ride_id}/start` | Start Ride | 200, 422 |
 | PATCH | `/v1/rides/{ride_id}/status` | Update Status | 200, 422 |
 | POST | `/v1/rides/{ride_id}/stops` | Add Ride Stop | 201, 403, 404, 409, 422, 503 |
+| POST | `/v1/rides/{ride_id}/stops/quote` | Preview Stop Price | 200, 422 |
 | POST | `/v1/rides/{ride_id}/supplements` | Add Ride Supplement | 201, 422 |
 | GET | `/v1/rides/{ride_id}/supplements` | List Ride Supplements | 200, 422 |
 | POST | `/v1/rides/{ride_id}/supplements/{supplement_id}/decision` | Decide Ride Supplement | 200, 422 |

@@ -2183,6 +2183,128 @@ paths:
         retry: UNKNOWN — ne pas supposer une idempotence métier.
         side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
         dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
+  /v1/rides/{ride_id}/destination/quote:
+    post:
+      tags:
+      - ride
+      summary: Preview Destination Price
+      description: The price with this destination, before the passenger confirms. Saves nothing, tells nobody.
+      operationId: preview_destination_price_v1_rides__ride_id__destination_quote_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: ride_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Ride Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RideDestinationUpdateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RidePricePreviewResponse'
+        '422':
+          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelope'
+              examples:
+                validation:
+                  summary: Exemple synthétique de validation locale
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: La requête est invalide.
+                      details:
+                        violations:
+                        - loc:
+                          - query
+                          - q
+                          msg: Field required
+                          type: missing
+      x-contract:
+        source: app.openapi() ; opération preview_destination_price_v1_rides__ride_id__destination_quote_post
+        purpose: Preview Destination Price
+        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
+        state-before-after: UNKNOWN — vérifier la précondition et la transition de cette opération.
+        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
+        response: Schémas ci-dessus.
+        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
+        retry: UNKNOWN — ne pas supposer une idempotence métier.
+        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
+        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
+  /v1/rides/{ride_id}/stops/quote:
+    post:
+      tags:
+      - ride
+      summary: Preview Stop Price
+      description: The price with this stop, before the passenger confirms. Saves nothing, tells nobody.
+      operationId: preview_stop_price_v1_rides__ride_id__stops_quote_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: ride_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Ride Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RideStopCreateRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RidePricePreviewResponse'
+        '422':
+          description: 'Erreur locale : lire error.code ; liste de codes propre à l''opération non exhaustive.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelope'
+              examples:
+                validation:
+                  summary: Exemple synthétique de validation locale
+                  value:
+                    error:
+                      code: VALIDATION_ERROR
+                      message: La requête est invalide.
+                      details:
+                        violations:
+                        - loc:
+                          - query
+                          - q
+                          msg: Field required
+                          type: missing
+      x-contract:
+        source: app.openapi() ; opération preview_stop_price_v1_rides__ride_id__stops_quote_post
+        purpose: Preview Stop Price
+        roles: UNKNOWN — voir dépendances de la route ; security ne définit pas les rôles.
+        state-before-after: UNKNOWN — vérifier la précondition et la transition de cette opération.
+        request: Paramètres et requestBody ci-dessus ; exemple complet UNKNOWN.
+        response: Schémas ci-dessus.
+        errors: Catalogue partiel ; codes/details exhaustifs UNKNOWN.
+        retry: UNKNOWN — ne pas supposer une idempotence métier.
+        side-effects: UNKNOWN — consulter le parcours dans API_CONTRACT.md.
+        dependency-failure: Handlers 500/503 locaux ; comportement spécifique et timeout UNKNOWN.
   /v1/rides/{ride_id}/stops:
     post:
       tags:
@@ -14645,6 +14767,53 @@ components:
           title: Address
       type: object
       title: RidePointResponse
+    RidePricePreviewResponse:
+      properties:
+        ride_id:
+          type: string
+          format: uuid
+          title: Ride Id
+        current_fare:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Current Fare
+          description: Trip price now (XOF), without waiting fees and supplements.
+        new_fare:
+          type: integer
+          title: New Fare
+          description: Trip price with the change (XOF). Nothing is saved.
+        difference:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Difference
+          description: new_fare - current_fare, to show '+X F'.
+        currency:
+          type: string
+          title: Currency
+        surge_amount:
+          type: integer
+          title: Surge Amount
+          description: Share of new_fare due to the surge (the 'Forte demande' line).
+        distance_km:
+          type: number
+          title: Distance Km
+        duration_seconds:
+          type: integer
+          title: Duration Seconds
+      type: object
+      required:
+      - ride_id
+      - current_fare
+      - new_fare
+      - difference
+      - currency
+      - surge_amount
+      - distance_km
+      - duration_seconds
+      title: RidePricePreviewResponse
+      description: The price if the stop were added (or the destination moved), before the passenger confirms.
     RidePricingResponse:
       properties:
         base_fare:
@@ -14665,6 +14834,13 @@ components:
         surge_multiplier:
           type: number
           title: Surge Multiplier
+        surge_amount:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Surge Amount
+          description: Share of the trip price (estimated_fare) due to the surge, for the receipt line 'Forte demande'.
+            0 without surge or when the minimum fare decided the price. Null when the viewer may not see the money.
         surge_cap:
           type: number
           title: Surge Cap

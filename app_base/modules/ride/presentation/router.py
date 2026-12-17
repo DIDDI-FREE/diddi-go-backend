@@ -63,6 +63,7 @@ from app_base.modules.ride.presentation.schemas import (
     RideHistoryResponse,
     RideLocationSamplesRequest,
     RideLocationSamplesResponse,
+    RidePricePreviewResponse,
     RideRatingRequest,
     RideRatingResponse,
     RideScoreResponse,
@@ -560,6 +561,34 @@ async def change_ride_destination(
         "Le passager a modifie la destination.",
     )
     return result
+
+
+@router.post("/{ride_id}/destination/quote", response_model=RidePricePreviewResponse)
+async def preview_destination_price(
+    ride_id: UUID,
+    payload: RideDestinationUpdateRequest,
+    service: RideService = Depends(ride_service),
+    current_user: UserModel = Depends(get_current_user),
+) -> dict:
+    """The price with this destination, before the passenger confirms. Saves nothing, tells nobody."""
+    return await service.preview_destination_price(
+        ride_id, actor_user_id=current_user.id, actor_role=current_user.role,
+        dropoff=GeoPoint(lat=payload.dropoff.lat, lng=payload.dropoff.lng),
+    )
+
+
+@router.post("/{ride_id}/stops/quote", response_model=RidePricePreviewResponse)
+async def preview_stop_price(
+    ride_id: UUID,
+    payload: RideStopCreateRequest,
+    service: RideService = Depends(ride_service),
+    current_user: UserModel = Depends(get_current_user),
+) -> dict:
+    """The price with this stop, before the passenger confirms. Saves nothing, tells nobody."""
+    return await service.preview_stop_price(
+        ride_id, actor_user_id=current_user.id, actor_role=current_user.role,
+        latitude=payload.latitude, longitude=payload.longitude,
+    )
 
 
 @router.post("/{ride_id}/stops", status_code=201, response_model=RideStopResponse)
