@@ -150,6 +150,25 @@ La fin normale part de ce prix, augmenté des attentes effectivement comptabilis
 suppléments acceptés. Une remise d'offre garde son montant. Une escale n'est pas
 automatiquement une attente payante.
 
+**Connaître le prix avant de confirmer (décembre 2026).** Deux routes font le même calcul
+sans rien enregistrer ni prévenir le chauffeur :
+
+```http
+POST /v1/rides/{ride_id}/stops/quote          (même corps que POST /stops)
+POST /v1/rides/{ride_id}/destination/quote    (même corps que PATCH /destination)
+```
+
+Réponse : `current_fare` (prix du trajet maintenant), `new_fare` (prix avec le changement),
+`difference` (pour afficher « +X F »), `currency`, `surge_amount` (part due à la forte demande),
+`distance_km`, `duration_seconds`. Mêmes droits et mêmes erreurs que l'action réelle (403
+`RIDE_NOT_OWNED_BY_USER`, 409 `RIDE_NOT_ACTIVE`). Le prix peut encore bouger entre l'aperçu et la
+confirmation (le chauffeur avance, la circulation change) : la confirmation renvoie le prix retenu.
+
+**Reçu : ligne « Forte demande ».** Le détail de la course (`GET /v1/rides/{ride_id}`) donne
+`pricing.surge_amount` : la part du prix du trajet (`estimated_fare`) due à la majoration, même
+règle que le devis. `0` sans majoration ou quand le prix minimum a décidé du prix ; `null` si
+l'utilisateur ne voit pas les montants.
+
 ## Historique : adresses et distances
 
 `GET /v1/rides` conserve son enveloppe `data` + `pagination` et les champs

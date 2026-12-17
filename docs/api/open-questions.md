@@ -90,6 +90,8 @@ Les champs détaillés sont dans x-contract de openapi.yaml. Une correction du c
 | `POST /v1/rides/{ride_id}/no-show` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
 | `POST /v1/rides/{ride_id}/waiting/stop` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
 | `PATCH /v1/rides/{ride_id}/destination` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
+| `POST /v1/rides/{ride_id}/destination/quote` | roles, state-before-after, request, errors, retry, side-effects, dependency-failure |
+| `POST /v1/rides/{ride_id}/stops/quote` | roles, state-before-after, request, errors, retry, side-effects, dependency-failure |
 | `POST /v1/rides/{ride_id}/stops` | Aucun UNKNOWN détecté |
 | `POST /v1/rides/{ride_id}/supplements` | roles, state-before-after, request, response, errors, retry, side-effects, dependency-failure |
 | `GET /v1/rides/{ride_id}/supplements` | roles, state-before-after, request, errors, side-effects, dependency-failure |

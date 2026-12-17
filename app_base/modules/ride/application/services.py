@@ -504,6 +504,9 @@ class RideService:
             payload["pricing"]["comfort_multiplier"] = float(
                 self.pricing_policy.comfort_multiplier(ride.comfort_level.value)
             )
+        if _money_visible(ride, viewer_role):  # money hidden from this viewer stays hidden
+            minimum = self.pricing_policy.minimum_fare if self.pricing_policy is not None else None
+            payload["pricing"]["surge_amount"] = _ride_surge_amount(ride, minimum)
         payload["stops"] = [_stop_payload(stop) for stop in await self.ride_repo.list_stops(ride.id)]
         payload["passenger"] = await self._passenger_payload(ride, viewer_role=viewer_role)
         payload["driver_location"] = await self._driver_location_payload(ride, viewer_role=viewer_role)
@@ -1079,12 +1082,7 @@ class RideService:
         address: str | None = None,
         note: str | None = None,
     ) -> dict:
-        ride = await self.load_ride(ride_id)
-        # The price follows the stops, so only the passenger (who pays) decides (ticket 328).
-        if actor_role != "admin" and ride.passenger_user_id != actor_user_id:
-            raise ApiError(403, "RIDE_NOT_OWNED_BY_USER", "Seul le passager peut ajouter une escale.")
-        if ride.status not in {RideStatus.IN_PROGRESS, RideStatus.WAITING}:
-            raise ApiError(409, "RIDE_NOT_ACTIVE", "Action possible uniquement pendant la course.")
+        ride = await self._ride_open_to_new_stop(ride_id, actor_user_id=actor_user_id, actor_role=actor_role)
         stop = RideStop(
             id=uuid4(),
             ride_id=ride.id,
@@ -1106,6 +1104,48 @@ class RideService:
             previous_fare=previous_fare, new_fare=ride.estimated_fare,
         )
         return _stop_payload(stop)
+
+    async def _ride_open_to_new_stop(self, ride_id: UUID, *, actor_user_id: UUID, actor_role: str) -> Ride:
+        ride = await self.load_ride(ride_id)
+        # The price follows the stops, so only the passenger (who pays) decides (ticket 328).
+        if actor_role != "admin" and ride.passenger_user_id != actor_user_id:
+            raise ApiError(403, "RIDE_NOT_OWNED_BY_USER", "Seul le passager peut ajouter une escale.")
+        if ride.status not in {RideStatus.IN_PROGRESS, RideStatus.WAITING}:
+            raise ApiError(409, "RIDE_NOT_ACTIVE", "Action possible uniquement pendant la course.")
+        return ride
+
+    async def _ride_open_to_new_destination(self, ride_id: UUID, *, actor_user_id: UUID, actor_role: str) -> Ride:
+        ride = await self.load_ride(ride_id)
+        if actor_role != "admin" and ride.passenger_user_id != actor_user_id:
+            raise ApiError(403, "RIDE_NOT_OWNED_BY_USER", "Seul le passager peut changer la destination.")
+        if ride.status not in _DESTINATION_CHANGE_STATUSES:
+            raise ApiError(
+                409, "RIDE_NOT_ACTIVE", "La destination ne peut plus etre changee.",
+                {"ride_status": ride.status.value},
+            )
+        return ride
+
+    async def preview_stop_price(
+        self, ride_id: UUID, *, actor_user_id: UUID, actor_role: str, latitude: float, longitude: float,
+    ) -> dict:
+        """The price if this stop were added, before the passenger confirms. Saves nothing."""
+        ride = await self._ride_open_to_new_stop(ride_id, actor_user_id=actor_user_id, actor_role=actor_role)
+        stop = RideStop(
+            id=uuid4(), ride_id=ride.id, sequence=0, latitude=latitude, longitude=longitude,
+            created_at=datetime.now(UTC),
+        )
+        estimate = await self._route_estimate(ride, extra_stop=stop)
+        return _price_preview(ride, estimate)
+
+    async def preview_destination_price(
+        self, ride_id: UUID, *, actor_user_id: UUID, actor_role: str, dropoff: GeoPoint,
+    ) -> dict:
+        """The price if the destination moved there, before the passenger confirms. Saves nothing."""
+        ride = await self._ride_open_to_new_destination(
+            ride_id, actor_user_id=actor_user_id, actor_role=actor_role,
+        )
+        estimate = await self._route_estimate(ride, dropoff=dropoff)
+        return _price_preview(ride, estimate)
 
     async def add_supplement(
         self,
@@ -1158,15 +1198,31 @@ class RideService:
         return _supplement_payload(supplement)
 
     async def _reprice_with_stops(self, ride: Ride, dropoff: GeoPoint | None = None) -> None:
-        """Route and estimated fare again (tickets 328, 334).
+        """Route and estimated fare again (tickets 328, 334), written on the ride."""
+        estimate = await self._route_estimate(ride, dropoff=dropoff)
+        ride.estimated_fare = Decimal(estimate["estimated_fare"])
+        ride.distance_km = Decimal(str(estimate["distance_km"]))
+        ride.duration_seconds = int(estimate["duration_seconds"])
+        ride.base_fare = Decimal(estimate["base_fare"])
+        ride.distance_fare = Decimal(estimate["distance_fare"])
+        ride.duration_fare = Decimal(estimate["duration_fare"])
+        ride.surge_multiplier = Decimal(str(estimate["surge_multiplier"]))
+        await self._refresh_driver_share(ride)
+
+    async def _route_estimate(
+        self, ride: Ride, *, dropoff: GeoPoint | None = None, extra_stop: RideStop | None = None,
+    ) -> dict:
+        """The estimate of the route as it stands, plus an extra stop not saved yet (price preview).
 
         Before the trip starts: pickup, the stops in order, the destination. During the trip: what was
         already driven (distance from the GPS trace, time without the paid waiting) plus what remains,
         from the last known position through the stops not yet reached to the destination. DiddiMap
         answers one leg at a time, so the legs are added up. Without a GPS trace the whole route is
-        priced from the pickup. A Rewards discount keeps its amount (ticket 086).
+        priced from the pickup. A Rewards discount keeps its amount (ticket 086). Saves nothing.
         """
         stops = await self.ride_repo.list_stops(ride.id)
+        if extra_stop is not None:
+            stops = [*stops, extra_stop]
         origin_point = ride.pickup_location
         distance_km, duration_seconds = Decimal("0"), 0  # the part already driven
         if ride.status in {RideStatus.IN_PROGRESS, RideStatus.WAITING} and ride.started_at is not None:
@@ -1198,18 +1254,10 @@ class RideService:
             normal_seconds += int(leg_normal) if leg_normal else int(leg.duration_seconds)
             if getattr(leg, "traffic_status", "not_requested") == "ok":
                 traffic_status = "ok"
-        estimate = await self._price_route(
+        return await self._price_route(
             distance_km, duration_seconds, ride.vehicle_category, ride.comfort_level,
             normal_duration_seconds=normal_seconds, traffic_status=traffic_status,
         )
-        ride.estimated_fare = Decimal(estimate["estimated_fare"])
-        ride.distance_km = Decimal(str(estimate["distance_km"]))
-        ride.duration_seconds = int(estimate["duration_seconds"])
-        ride.base_fare = Decimal(estimate["base_fare"])
-        ride.distance_fare = Decimal(estimate["distance_fare"])
-        ride.duration_fare = Decimal(estimate["duration_fare"])
-        ride.surge_multiplier = Decimal(str(estimate["surge_multiplier"]))
-        await self._refresh_driver_share(ride)
 
     async def live_update_target(self, ride_id: UUID) -> tuple[list[UUID], dict]:
         """Who a live ride event goes to, and the route figures it carries. No money (ticket 328).
@@ -1256,14 +1304,9 @@ class RideService:
         dropoff_address: str | None,
     ) -> dict:
         """The passenger moves the destination; the price is estimated again from the pickup (ticket 316)."""
-        ride = await self.load_ride(ride_id)
-        if actor_role != "admin" and ride.passenger_user_id != actor_user_id:
-            raise ApiError(403, "RIDE_NOT_OWNED_BY_USER", "Seul le passager peut changer la destination.")
-        if ride.status not in _DESTINATION_CHANGE_STATUSES:
-            raise ApiError(
-                409, "RIDE_NOT_ACTIVE", "La destination ne peut plus etre changee.",
-                {"ride_status": ride.status.value},
-            )
+        ride = await self._ride_open_to_new_destination(
+            ride_id, actor_user_id=actor_user_id, actor_role=actor_role,
+        )
         previous_fare = ride.estimated_fare
         await self._reprice_with_stops(ride, dropoff)
         ride.dropoff_location = dropoff
@@ -1801,6 +1844,33 @@ _LIVE_RIDE_STATUSES = frozenset({
 })
 
 
+def _price_preview(ride: Ride, estimate: dict) -> dict:
+    """What a stop or a new destination would cost, next to the price now (nothing saved)."""
+    current = xof_int(ride.estimated_fare) if ride.estimated_fare is not None else None
+    new = int(estimate["estimated_fare"])
+    return {
+        "ride_id": str(ride.id),
+        "current_fare": current,
+        "new_fare": new,
+        "difference": new - current if current is not None else None,
+        "currency": ride.currency,
+        "surge_amount": int(estimate["surge_amount"]),
+        "distance_km": estimate["distance_km"],
+        "duration_seconds": estimate["duration_seconds"],
+    }
+
+
+def _ride_surge_amount(ride: Ride, minimum_fare: Decimal | None) -> int:
+    """The share of the trip price due to the surge, for the receipt line. Same rule as the quote
+    (`_pricing_response`): nothing when the multiplier is 1 or when the minimum fare decided the price."""
+    fare = ride.estimated_fare
+    if fare is None or ride.surge_multiplier <= 1:
+        return 0
+    if minimum_fare is not None and fare <= minimum_fare:
+        return 0
+    return xof_int(fare - xof(fare / ride.surge_multiplier))
+
+
 def _support_was_notified(notification_results: list[dict]) -> bool:
     """Ticket 481: the support was reached by at least one automatic channel."""
     return any(item.get("target") == "support" and item.get("status") == "sent" for item in notification_results)
@@ -1840,6 +1910,7 @@ def _ride_detail_payload(ride: Ride, driver: dict | None, *, viewer_role: str) -
             "distance_fare": xof_int(ride.distance_fare) if money_visible and ride.distance_fare is not None else None,
             "duration_fare": xof_int(ride.duration_fare) if money_visible and ride.duration_fare is not None else None,
             "surge_multiplier": float(ride.surge_multiplier),
+            "surge_amount": None,  # filled by _detail_payload (needs the minimum fare of the policy)
             "surge_cap": float(ride.surge_cap),
             "commission_rate": float(ride.commission_rate),
             "comfort_multiplier": float(_comfort_multiplier(ride.comfort_level)),

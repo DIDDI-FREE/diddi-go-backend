@@ -151,6 +151,19 @@ class RideStopCreateRequest(BaseModel):
     note: str | None = Field(default=None, max_length=500)
 
 
+class RidePricePreviewResponse(BaseModel):
+    """The price if the stop were added (or the destination moved), before the passenger confirms."""
+
+    ride_id: UUID
+    current_fare: int | None = Field(description="Trip price now (XOF), without waiting fees and supplements.")
+    new_fare: int = Field(description="Trip price with the change (XOF). Nothing is saved.")
+    difference: int | None = Field(description="new_fare - current_fare, to show '+X F'.")
+    currency: str
+    surge_amount: int = Field(description="Share of new_fare due to the surge (the 'Forte demande' line).")
+    distance_km: float
+    duration_seconds: int
+
+
 class RideStopResponse(BaseModel):
     id: UUID
     ride_id: UUID
@@ -296,6 +309,12 @@ class RidePricingResponse(BaseModel):
     distance_fare: int | None = None
     duration_fare: int | None = None
     surge_multiplier: float
+    surge_amount: int | None = Field(
+        default=None,
+        description="Share of the trip price (estimated_fare) due to the surge, for the receipt line "
+        "'Forte demande'. 0 without surge or when the minimum fare decided the price. Null when the "
+        "viewer may not see the money.",
+    )
     surge_cap: float
     commission_rate: float
     comfort_multiplier: float
