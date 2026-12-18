@@ -580,6 +580,7 @@ class RideService:
             photo_url = await self.diddifiles.resolve_public_url(profile.profile_photo_file_id)
         return {
             "id": str(profile.id),
+            "user_id": str(profile.user_id),
             "full_name": full_name,
             "rating_avg": float(profile.rating_avg),
             "rating_count": profile.rating_count,

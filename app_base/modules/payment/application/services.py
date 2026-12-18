@@ -332,7 +332,8 @@ class PaymentService:
         ride = await self.ride_repo.find_by_id(ride_id)
         if ride is None:
             raise ApiError(404, ErrorCode.RIDE_NOT_FOUND, "Aucune course trouvee avec cet identifiant.")
-        if actor_role != "admin" and ride.passenger_user_id != actor_user_id:
+        may_pay = actor_role == "admin" or ride.passenger_user_id == actor_user_id
+        if not may_pay:
             driver_user_id = await self.ride_repo.driver_user_id(ride.driver_id) if ride.driver_id else None
             if driver_user_id != actor_user_id:
                 raise ApiError(403, ErrorCode.RIDE_NOT_OWNED_BY_USER, "Acces reserve aux participants de la course.")
@@ -358,6 +359,10 @@ class PaymentService:
                     "payment_intent_id": str(payment.payment_intent_id),
                     "business_reference": payment.business_reference,
                     "paid_at": _iso(payment.paid_at),
+                    # Ticket 632: lets the payer reopen the payment page after a reload. Never given to
+                    # the driver, and null once no action is expected (the stored link is then stale).
+                    "next_action": payment.provider_next_action
+                    if payment.status is PaymentStatus.REQUIRES_ACTION and may_pay else None,
                 }
             )
         return _with_ride_amounts(payload, ride)

@@ -294,7 +294,10 @@ class RideVehiclePublicResponse(BaseModel):
 
 
 class RideDriverResponse(BaseModel):
-    id: UUID
+    id: UUID = Field(description="Driver profile id.")
+    user_id: UUID = Field(
+        description="DiddiFreeID user id of the driver: the `target_user_id` of a DiddiComms call (ticket 637)."
+    )
     full_name: str | None = None
     rating_avg: float
     rating_count: int

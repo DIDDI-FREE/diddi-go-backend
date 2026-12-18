@@ -285,6 +285,14 @@ Quand le chauffeur annule ou déclare le passager absent, le passager reçoit un
 ## Appeler le chauffeur
 
 Passer par DiddiComms (décision du 11/12/2026) : DiddiComms donne le numéro, récupéré chez DiddiFreeID.
+Pour lancer l'appel, `target_user_id` est `driver.user_id` de `GET /v1/rides/{id}` (ticket 637), et non
+`driver.id`, qui est l'identifiant du profil chauffeur.
+
+## Rouvrir la page de paiement (ticket 632)
+
+Après un rechargement, `GET /v1/payments/{ride_id}` redonne `next_action` `{type, url}` au passager tant
+que le paiement DiddiPay est en `requires_action`. Dans tous les autres statuts, et pour le chauffeur,
+`next_action` vaut `null`.
 
 ## Position du chauffeur sans WebSocket
 
