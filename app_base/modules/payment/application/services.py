@@ -572,6 +572,19 @@ class PaymentService:
 
         topup = await self.payment_repo.find_topup_by_payment_intent_id(intent_id)
         if topup is None:
+            if business_reference and not business_reference.startswith("diddigo:"):
+                # Ticket 617: another service's payment (DiddiPay tests, Finex...). Not ours: say so with
+                # a 2xx so DiddiPay stops retrying. A `diddigo:` reference keeps the 404 below: it may be a
+                # real payment whose event came before DiddiGo saved it, and the retry will catch it.
+                log_event(
+                    "payment.webhook.foreign_reference_ignored", level="warning", event_id=event_id,
+                    payment_intent_id=intent_id, business_reference=business_reference, event_type=event_type,
+                )
+                return {
+                    "status": "ignored",
+                    "payment_intent_id": str(intent_id),
+                    "reason": "not_a_diddigo_payment",
+                }
             raise ApiError(404, ErrorCode.PAYMENT_INTENT_NOT_FOUND, "Paiement DiddiGo introuvable.")
         if xof_int(data.get("amount") or -1) != xof_int(topup.amount) or data.get("currency") != topup.currency:
             raise ApiError(409, ErrorCode.PAYMENT_OPERATION_CONFLICT, "Montant ou devise DiddiPay incoherent.")

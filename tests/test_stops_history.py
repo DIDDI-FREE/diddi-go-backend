@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
 from app_base.core.auth_deps import get_current_user
-from app_base.core.deps import ride_service
+from app_base.core.deps import push_notification_service, ride_service
 from app_base.core.errors import ApiError, api_error_handler, request_validation_error_handler
 from app_base.modules.ride.application.services import RideService
 from app_base.modules.ride.domain.entities import RideStatus
@@ -179,6 +179,7 @@ async def test_http_add_commits_before_broadcast_and_list_contract(stops_service
     app.add_exception_handler(ApiError, api_error_handler)
     app.add_exception_handler(RequestValidationError, request_validation_error_handler)
     app.dependency_overrides[ride_service] = lambda: service
+    app.dependency_overrides[push_notification_service] = lambda: AsyncMock()
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=PASSENGER_ID, role="user")
 
     async def after_commit(ride_id, payload, **kwargs):
