@@ -14413,6 +14413,12 @@ components:
           type: string
           format: uuid
           title: Id
+          description: Driver profile id.
+        user_id:
+          type: string
+          format: uuid
+          title: User Id
+          description: 'DiddiFreeID user id of the driver: the `target_user_id` of a DiddiComms call (ticket 637).'
         full_name:
           anyOf:
           - type: string
@@ -14447,6 +14453,7 @@ components:
       type: object
       required:
       - id
+      - user_id
       - rating_avg
       - rating_count
       - rating_status
