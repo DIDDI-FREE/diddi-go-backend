@@ -14719,6 +14719,8 @@ components:
           type: string
           format: uuid
           title: Id
+          description: 'DiddiFreeID user id of the passenger: the `target_user_id` of a DiddiComms call (ticket
+            674).'
         full_name:
           anyOf:
           - type: string

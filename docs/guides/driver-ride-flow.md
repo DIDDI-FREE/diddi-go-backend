@@ -107,5 +107,6 @@ annule ou déclare le passager absent, c'est le passager qui est prévenu. L'év
 
 Pendant la course (`matched` à `waiting`), `passenger.full_name` est rempli pour le chauffeur. Après la
 course, il est vide. **Appeler le passager passe par DiddiComms** (décision du 11/12/2026) : DiddiComms
-récupère le numéro chez DiddiFreeID. Ne pas utiliser `passenger.phone` du détail de course : il sera
-retiré (ticket 556).
+récupère le numéro chez DiddiFreeID. Pour lancer l'appel, `target_user_id` est `passenger.id` de
+`GET /v1/rides/{id}` : c'est l'identifiant DiddiFreeID du passager (ticket 674). `passenger.phone` reste
+dans le détail de course, mais ne sert pas à l'appel.

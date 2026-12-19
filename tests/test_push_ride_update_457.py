@@ -33,13 +33,13 @@ async def test_ride_update_is_sent_to_the_fcm_device() -> None:
     service = await _service_with_device(gateway, user_id)
     await service.send_ride_update(
         user_id=user_id, ride_id=ride_id, event="ride.stop_added",
-        title="Arret ajoute", body="Le passager a ajoute un arret.",
+        title="Arrêt ajouté", body="Le passager a ajouté un arrêt.",
     )
     assert gateway.sent == [
         {
             "token": "tok-1",
-            "title": "Arret ajoute",
-            "body": "Le passager a ajoute un arret.",
+            "title": "Arrêt ajouté",
+            "body": "Le passager a ajouté un arrêt.",
             "data": {"event": "ride.stop_added", "ride_id": str(ride_id)},
         }
     ]

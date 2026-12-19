@@ -279,7 +279,9 @@ class RideHistoryResponse(BaseModel):
 
 
 class RidePassengerResponse(BaseModel):
-    id: UUID
+    id: UUID = Field(
+        description="DiddiFreeID user id of the passenger: the `target_user_id` of a DiddiComms call (ticket 674)."
+    )
     full_name: str | None = None
     phone: str | None = None  # the passenger, an admin, or the assigned driver while the ride is live (ticket 510)
 
