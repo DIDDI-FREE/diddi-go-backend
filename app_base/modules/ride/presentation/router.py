@@ -509,15 +509,15 @@ async def _push_cancellation(
         user_ids, _route = await service.live_update_target(ride_id)
         passenger_id, driver_id = user_ids[0], (user_ids[1] if len(user_ids) > 1 else None)
         if actor_user_id == passenger_id:
-            text, targets = "Le passager a annule la course.", [driver_id]
+            text, targets = "Le passager a annulé la course.", [driver_id]
         elif actor_user_id == driver_id:
-            text, targets = "Le chauffeur a annule la course.", [passenger_id]
+            text, targets = "Le chauffeur a annulé la course.", [passenger_id]
         else:
-            text, targets = "La course a ete annulee par le support.", [passenger_id, driver_id]
+            text, targets = "La course a été annulée par le support.", [passenger_id, driver_id]
         for target in targets:
             if target is not None:
                 await push.send_ride_update(
-                    user_id=target, ride_id=ride_id, event="ride.cancelled", title="Course annulee", body=text,
+                    user_id=target, ride_id=ride_id, event="ride.cancelled", title="Course annulée", body=text,
                 )
     except Exception as exc:  # a push is a courtesy on top of the WebSocket event
         log_event("push.ride_update.failed", level="error", ride_id=ride_id, update="ride.cancelled",
@@ -557,8 +557,8 @@ async def change_ride_destination(
     user_ids, route = await service.live_update_target(ride_id)
     await manager.broadcast_destination_changed(ride_id, {"dropoff": result["dropoff"], **route}, user_ids=user_ids)
     await _push_driver_update(
-        push_notifications, ride_id, user_ids, "ride.destination_changed", "Destination modifiee",
-        "Le passager a modifie la destination.",
+        push_notifications, ride_id, user_ids, "ride.destination_changed", "Destination modifiée",
+        "Le passager a modifié la destination.",
     )
     return result
 
@@ -612,8 +612,8 @@ async def add_ride_stop(
     user_ids, route = await service.live_update_target(ride_id)
     await manager.broadcast_stop_added(ride_id, result, user_ids=user_ids, route=route)
     await _push_driver_update(
-        push_notifications, ride_id, user_ids, "ride.stop_added", "Arret ajoute",
-        "Le passager a ajoute un arret.",
+        push_notifications, ride_id, user_ids, "ride.stop_added", "Arrêt ajouté",
+        "Le passager a ajouté un arrêt.",
     )
     return result
 

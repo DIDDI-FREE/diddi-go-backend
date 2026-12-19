@@ -44,13 +44,13 @@ async def _push(actor, users=None, error=None) -> list[tuple]:
 async def test_when_the_passenger_cancels_only_the_driver_is_pushed() -> None:
     sent = await _push(PASSENGER)
 
-    assert sent == [(DRIVER, "ride.cancelled", "Le passager a annule la course.")]
+    assert sent == [(DRIVER, "ride.cancelled", "Le passager a annulé la course.")]
 
 
 async def test_when_the_driver_cancels_only_the_passenger_is_pushed() -> None:
     sent = await _push(DRIVER)
 
-    assert sent == [(PASSENGER, "ride.cancelled", "Le chauffeur a annule la course.")]
+    assert sent == [(PASSENGER, "ride.cancelled", "Le chauffeur a annulé la course.")]
 
 
 async def test_a_cancel_by_the_support_pushes_both() -> None:

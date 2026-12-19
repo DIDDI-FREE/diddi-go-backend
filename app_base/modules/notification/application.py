@@ -97,7 +97,7 @@ class PushNotificationService:
                 await self.gateway.send(
                     token=device.push_token,
                     title="Nouvelle course DiddiGo",
-                    body="Une course est disponible pres de vous.",
+                    body="Une course est disponible près de vous.",
                     data=data,
                 )
                 log_event("push.ride_offer.sent", **target)
